@@ -1,0 +1,665 @@
+mod access;
+mod admin;
+mod agent;
+mod ai;
+mod audit;
+mod audit_stream;
+mod auth;
+mod blog;
+mod calendar;
+mod citizen;
+mod design;
+mod embedding;
+mod emergency;
+mod exports;
+mod history;
+mod https;
+mod image_delivery;
+mod jpeg;
+mod jpeg_storage;
+mod mail;
+mod model;
+mod ocr;
+mod ordinance;
+mod payload;
+mod preview;
+mod provenance;
+mod public;
+mod publication;
+mod replication;
+mod search;
+mod store;
+mod virtual_hosts;
+mod weather;
+mod webpush;
+mod websub;
+mod widgets;
+mod workflow;
+
+use std::{
+    env,
+    fs::File,
+    io::{self, Seek, SeekFrom, Write},
+    path::PathBuf,
+    sync::Arc,
+};
+
+use anyhow::{Context, Result, ensure};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::{DefaultBodyLimit, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use bytes::Bytes;
+use clap::{Parser, Subcommand};
+use futures_util::StreamExt;
+use serde_json::json;
+use tokio::{io::AsyncWriteExt, net::TcpListener, sync::mpsc};
+use tokio_util::io::ReaderStream;
+
+use crate::store::Store;
+
+#[derive(Clone)]
+pub struct App {
+    store: Store,
+    search: search::SearchIndex,
+    auth: auth::Auth,
+    http: reqwest::Client,
+    public_origin: Arc<str>,
+    admin_origin: Arc<str>,
+    image_cache: image_delivery::Cache,
+    push: Option<Arc<webpush::Push>>,
+    websub_hub: Option<url::Url>,
+    ocr: ocr::Queue,
+}
+
+pub struct Error(StatusCode, String);
+
+impl Error {
+    fn administrative(error: anyhow::Error) -> Self {
+        if error.is::<access::Denied>() {
+            Self::forbidden(error)
+        } else {
+            Self::invalid(error)
+        }
+    }
+
+    fn invalid(error: impl std::fmt::Display) -> Self {
+        Self(StatusCode::BAD_REQUEST, error.to_string())
+    }
+    fn missing(message: impl Into<String>) -> Self {
+        Self(StatusCode::NOT_FOUND, message.into())
+    }
+    fn forbidden(message: impl std::fmt::Display) -> Self {
+        Self(StatusCode::FORBIDDEN, message.to_string())
+    }
+    fn upstream(error: impl std::fmt::Display) -> Self {
+        Self(StatusCode::BAD_GATEWAY, error.to_string())
+    }
+}
+
+impl From<anyhow::Error> for Error {
+    fn from(error: anyhow::Error) -> Self {
+        tracing::error!("{error:#}");
+        Self(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "The server could not complete the request".into(),
+        )
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"error": self.1}))).into_response()
+    }
+}
+
+type Web<T> = std::result::Result<T, Error>;
+
+fn env_value(name: &str, fallback: &str) -> String {
+    env::var(name).unwrap_or_else(|_| fallback.into())
+}
+
+fn optional_env(name: &str) -> Result<Option<String>> {
+    match env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("Reading {name}")),
+    }
+}
+
+pub async fn block<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .context("Worker task failed")?
+}
+
+pub async fn file_from_body(body: Body) -> Result<tempfile::NamedTempFile> {
+    let temporary = tempfile::NamedTempFile::new()?;
+    let output = tokio::fs::File::from_std(temporary.reopen()?);
+    let mut output = tokio::io::BufWriter::new(output);
+    let mut stream = body.into_data_stream();
+    while let Some(part) = stream.next().await {
+        output.write_all(&part?).await?;
+    }
+    output.flush().await?;
+    Ok(temporary)
+}
+
+pub fn file_body(mut file: File) -> Result<Body> {
+    file.seek(SeekFrom::Start(0))?;
+    Ok(Body::from_stream(ReaderStream::new(
+        tokio::fs::File::from_std(file),
+    )))
+}
+
+pub struct HttpChunks<'a>(pub &'a mpsc::Sender<io::Result<Bytes>>);
+
+impl Write for HttpChunks<'_> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if data.is_empty() {
+            return Ok(0);
+        }
+        // Bound each queued transfer, with no limit on the total response size.
+        let count = data.len().min(64 * 1024);
+        let mut chunk = Vec::new();
+        chunk.try_reserve_exact(count).map_err(io::Error::other)?;
+        chunk.extend_from_slice(&data[..count]);
+        self.0
+            .blocking_send(Ok(Bytes::from(chunk)))
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "Download ended"))?;
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+async fn css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../assets/site.css"),
+    )
+}
+
+async fn security_headers(mut request: axum::extract::Request, next: Next) -> Response {
+    let head = request.method() == axum::http::Method::HEAD;
+    let read = request.method() == axum::http::Method::GET || head;
+    let condition = request
+        .headers()
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if head {
+        *request.method_mut() = axum::http::Method::GET;
+    }
+    let mut response = next.run(request).await;
+    if read
+        && response.status() == StatusCode::OK
+        && !response.headers().contains_key(header::ETAG)
+        && response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|mime| {
+                [
+                    "text/html",
+                    "text/css",
+                    "text/javascript",
+                    "application/javascript",
+                ]
+                .iter()
+                .any(|kind| mime.starts_with(kind))
+            })
+    {
+        let (mut parts, body) = response.into_parts();
+        response = match axum::body::to_bytes(body, usize::MAX).await {
+            Ok(bytes) => {
+                use sha2::{Digest, Sha256};
+                let validator = format!("\"{}\"", hex::encode(Sha256::digest(&bytes)));
+                parts.headers.insert(
+                    header::ETAG,
+                    HeaderValue::from_str(&validator).expect("hex ETag"),
+                );
+                Response::from_parts(parts, Body::from(bytes))
+            }
+            Err(error) => Error::from(anyhow::Error::from(error)).into_response(),
+        };
+    }
+    let matches = read
+        && response.status() == StatusCode::OK
+        && response
+            .headers()
+            .get(header::ETAG)
+            .and_then(|tag| tag.to_str().ok())
+            .is_some_and(|tag| {
+                condition
+                    .iter()
+                    .flat_map(|line| line.split(','))
+                    .any(|value| {
+                        let value = value.trim();
+                        value == "*"
+                            || value.strip_prefix("W/").unwrap_or(value)
+                                == tag.strip_prefix("W/").unwrap_or(tag)
+                    })
+            });
+    if matches {
+        *response.status_mut() = StatusCode::NOT_MODIFIED;
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+    }
+    if head || matches {
+        *response.body_mut() = Body::empty();
+    }
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("same-origin"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers
+        .entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static(CONTENT_POLICY));
+    response
+}
+
+const CONTENT_POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self'; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+async fn admin_headers(
+    State(mut app): State<App>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    if let Err(error) = virtual_hosts::select(&mut app, &request, true) {
+        return error.into_response();
+    }
+    if !request.method().is_safe() {
+        let headers = request.headers();
+        let origin = headers
+            .get(header::ORIGIN)
+            .and_then(|value| value.to_str().ok());
+        let marked = headers
+            .get("x-muni-request")
+            .is_some_and(|value| value == "admin");
+        if !marked || origin.is_some_and(|origin| origin != &*app.admin_origin) {
+            return Error::forbidden("This admin request must come from the admin site")
+                .into_response();
+        }
+    }
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Ok(mut origin) = url::Url::parse(&app.admin_origin) {
+        let scheme = if origin.scheme() == "https" {
+            "wss"
+        } else {
+            "ws"
+        };
+        if origin.set_scheme(scheme).is_ok() {
+            let websocket = origin.origin().ascii_serialization();
+            let content =
+                CONTENT_POLICY.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+            if let Ok(policy) = HeaderValue::from_str(&format!(
+                "{content}; connect-src 'self' {websocket}; worker-src 'self' blob:"
+            )) {
+                response
+                    .headers_mut()
+                    .entry(header::CONTENT_SECURITY_POLICY)
+                    .or_insert(policy);
+            }
+        }
+    }
+    response
+}
+
+async fn serve_primary(
+    State(mut app): State<App>,
+    mut request: axum::extract::Request,
+    next: Next,
+) -> Web<Response> {
+    virtual_hosts::select(&mut app, &request, false)?;
+    if app.store.virtual_host.is_some() {
+        request.extensions_mut().insert(app);
+    }
+    Ok(next.run(request).await)
+}
+
+async fn health(State(app): State<App>) -> Web<Json<serde_json::Value>> {
+    let state = app.store.position()?;
+    Ok(Json(
+        json!({"role": state.role, "schema": state.schema, "term": state.term, "checkpoint": state.checkpoint, "ready": state.checkpoint > 0}),
+    ))
+}
+
+pub fn http_client() -> Result<reqwest::Client> {
+    let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let tls = rustls::ClientConfig::builder_with_provider(https::provider())
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(reqwest::Client::builder()
+        .user_agent(concat!("Sovereignty/", env!("CARGO_PKG_VERSION")))
+        .use_preconfigured_tls(tls)
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()?)
+}
+
+#[derive(Parser)]
+#[command(name = "sovereignty", version, about = "Sovereignty municipal CMS")]
+struct Cli {
+    /// SQLite database file. Overrides MUNI_DB (default data/muni.sqlite3).
+    #[arg(long, global = true, value_name = "FILE")]
+    db: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Start the public site and staff administration.
+    Serve,
+    /// Print the selected database's role and replication position.
+    Status,
+    /// Point this primary at an HTTPS standby.
+    Peer { url: String },
+    /// Promote a standby after fencing the previous primary.
+    Promote {
+        #[arg(long)]
+        previous_primary_fenced: bool,
+    },
+    /// Write a SQLite snapshot to a new file.
+    Backup { destination: PathBuf },
+    /// Create an ML-DSA-87 municipal signing key.
+    AuditKeygen { key: PathBuf },
+    /// Initialize the signed public audit using MUNI_SIGNING_KEY.
+    AuditInit { municipality: uuid::Uuid },
+    /// Reset an existing staff account using a new password read from stdin.
+    ResetPassword { username: String },
+    /// Generate a private Web Push VAPID key at a new path.
+    WebPushKeygen { key: PathBuf },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Cli::parse();
+    tracing_subscriber::fmt().with_target(false).init();
+    let command = args.command.unwrap_or(Command::Serve);
+    if let Command::WebPushKeygen { key } = &command {
+        webpush::keygen(key)?;
+        return Ok(());
+    }
+    if let Command::AuditKeygen { key } = &command {
+        let signer = audit::provider().generate(key)?;
+        println!(
+            "{}",
+            hex::encode(muni_audit_protocol::key_fingerprint(signer.public_key())?)
+        );
+        return Ok(());
+    }
+    let path = args
+        .db
+        .or_else(|| env::var_os("MUNI_DB").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("data/muni.sqlite3"));
+    let mut store = match command {
+        Command::Serve => Store::open(path, &env_value("MUNI_ROLE", "primary"))?,
+        Command::AuditInit { .. } => Store::open(path, "primary")?,
+        _ => Store::open_existing(path)?,
+    };
+    match command {
+        Command::AuditInit { municipality } => {
+            let signer = audit::configured_signer()?
+                .context("Set MUNI_SIGNING_KEY to the municipality's ML-DSA-87 private key file")?;
+            let identity = store.init_audit(&signer, municipality)?;
+            println!(
+                "{}",
+                json!({"municipality":identity.municipality,"chain":identity.chain,"key_id":hex::encode(identity.key)})
+            );
+            return Ok(());
+        }
+        Command::Status => {
+            println!("{}", serde_json::to_string_pretty(&store.position()?)?);
+            return Ok(());
+        }
+        Command::Peer { url } => {
+            store.configure_peer(&url)?;
+            return Ok(());
+        }
+        Command::Promote {
+            previous_primary_fenced,
+        } => {
+            ensure!(
+                previous_primary_fenced,
+                "Fence the previous primary before promotion"
+            );
+            println!("{}", serde_json::to_string_pretty(&store.promote()?)?);
+            return Ok(());
+        }
+        Command::Backup { destination } => {
+            store.checkpoint_backup(&destination)?;
+            return Ok(());
+        }
+        Command::ResetPassword { username } => {
+            let mut password = String::new();
+            std::io::stdin().read_line(&mut password)?;
+            auth::reset_password(&store, &username, password.trim_end_matches(['\r', '\n']))?;
+            println!("Password reset for {username}");
+            return Ok(());
+        }
+        Command::Serve => {}
+        Command::AuditKeygen { .. } | Command::WebPushKeygen { .. } => {
+            unreachable!()
+        }
+    }
+    store.configure_audit_signer(audit::configured_signer()?)?;
+    workflow::bootstrap(
+        &store,
+        &env_value("MUNI_BOOTSTRAP_USER", "admin"),
+        env::var("MUNI_BOOTSTRAP_PASSWORD").ok().as_deref(),
+    )?;
+    let public_origin = env_value("MUNI_PUBLIC_ORIGIN", "http://127.0.0.1:3000");
+    let admin_origin = env_value("MUNI_ADMIN_ORIGIN", "http://127.0.0.1:3001");
+    ensure!(
+        public_origin != admin_origin,
+        "Use separate public and admin origins"
+    );
+    let http_origin = optional_env("MUNI_PUBLIC_HTTP_ORIGIN")?;
+    virtual_hosts::configure(
+        &store,
+        &[
+            &public_origin,
+            &admin_origin,
+            http_origin.as_deref().unwrap_or(&public_origin),
+        ],
+    )?;
+    store.configure_public_files(&public_origin)?;
+    let search = search::SearchIndex::load()?;
+    search.start(store.clone());
+    let app = App {
+        image_cache: image_delivery::Cache::for_database(&store.path)?,
+        store: store.clone(),
+        search,
+        auth: auth::Auth::new(
+            env::var("MUNI_SESSION_KEY").ok(),
+            admin_origin.starts_with("https://"),
+        )?,
+        http: http_client()?,
+        public_origin: public_origin.into(),
+        admin_origin: admin_origin.into(),
+        push: webpush::Push::configured()?.map(Arc::new),
+        websub_hub: websub::configured()?,
+        ocr: ocr::Queue::new(),
+    };
+    tokio::spawn(weather::run(
+        store.clone(),
+        app.http.clone(),
+        app.public_origin.clone(),
+    ));
+    tokio::spawn(emergency::expire_alerts(store.clone()));
+    if app.push.is_some() {
+        tokio::spawn(webpush::run(app.clone()));
+    }
+    if app.websub_hub.is_some() {
+        tokio::spawn(websub::run(app.clone()));
+    }
+    if let Some(task) = replication::start(store).await? {
+        tokio::spawn(task);
+    }
+    jpeg_storage::start(app.store.clone())?;
+    serve_sites(app).await
+}
+
+async fn serve_sites(app: App) -> Result<()> {
+    let public_https = optional_env("MUNI_PUBLIC_HTTPS_BIND")?;
+    let shared_https = optional_env("MUNI_HTTPS_BIND")?;
+    ensure!(
+        public_https
+            .as_ref()
+            .zip(shared_https.as_ref())
+            .is_none_or(|(a, b)| a == b),
+        "MUNI_PUBLIC_HTTPS_BIND and MUNI_HTTPS_BIND specify different addresses"
+    );
+    let public_https = public_https.or(shared_https);
+    let admin_https = optional_env("MUNI_ADMIN_HTTPS_BIND")?;
+    let certificates = env::var_os("MUNI_HTTPS_CERT_DIR");
+    let public_http = optional_env("MUNI_PUBLIC_HTTP_BIND")?.or_else(|| {
+        public_https
+            .is_none()
+            .then(|| env_value("MUNI_PUBLIC_BIND", "127.0.0.1:3000"))
+    });
+
+    let public_listener = if let Some(address) = public_http {
+        let listener = TcpListener::bind(&address)
+            .await
+            .with_context(|| format!("Binding public HTTP listener at {address}"))?;
+        tracing::info!(address = ?listener.local_addr()?, "Public HTTP listening");
+        Some(listener)
+    } else {
+        None
+    };
+    if public_https.is_some() || admin_https.is_some() {
+        let directory = certificates.context("Set MUNI_HTTPS_CERT_DIR for native HTTPS")?;
+        let origins = [&*app.public_origin, &*app.admin_origin];
+        let addresses = https::Addresses {
+            public: public_https.as_deref(),
+            admin: admin_https.as_deref(),
+        };
+        let (public, admin) = routers(app.clone());
+        let plain = if let Some(listener) = public_listener {
+            let mut http_app = app.clone();
+            http_app.public_origin =
+                public_http_origin(&app.public_origin, listener.local_addr()?.port())?.into();
+            Some((listener, public_router(http_app)))
+        } else {
+            None
+        };
+        tokio::select! {
+            result = https::serve(addresses, directory.into(), origins, app.store.clone(), public, admin) => result?,
+            result = serve_public_http(plain) => result?,
+            _ = tokio::signal::ctrl_c() => {},
+        }
+    } else {
+        ensure!(
+            certificates.is_none(),
+            "Configure an HTTPS bind address to use native certificates"
+        );
+        let public_listener = public_listener.context("Missing public HTTP listener")?;
+        let admin_listener = TcpListener::bind(env_value("MUNI_ADMIN_BIND", "127.0.0.1:3001"))
+            .await
+            .context("Binding the admin HTTP listener")?;
+        tracing::info!(address = ?admin_listener.local_addr()?, "Admin HTTP listening");
+        let (public, admin) = routers(app);
+        tokio::select! {
+            result = axum::serve(public_listener, public) => result?,
+            result = axum::serve(admin_listener, admin) => result?,
+            _ = tokio::signal::ctrl_c() => {},
+        }
+    }
+    Ok(())
+}
+
+fn public_http_origin(canonical: &str, port: u16) -> Result<String> {
+    if let Some(origin) = optional_env("MUNI_PUBLIC_HTTP_ORIGIN")? {
+        let origin = publication::validate_origin(&origin)?;
+        ensure!(
+            origin.starts_with("http://"),
+            "MUNI_PUBLIC_HTTP_ORIGIN must use HTTP"
+        );
+        return Ok(origin);
+    }
+    let mut url = url::Url::parse(canonical)?;
+    if url.scheme() == "https" {
+        url.set_scheme("http")
+            .map_err(|_| anyhow::anyhow!("Invalid public HTTP scheme"))?;
+        url.set_port(Some(port))
+            .map_err(|_| anyhow::anyhow!("Invalid public HTTP port"))?;
+    }
+    Ok(url.origin().ascii_serialization())
+}
+
+async fn serve_public_http(site: Option<(TcpListener, Router)>) -> std::io::Result<()> {
+    match site {
+        Some((listener, router)) => axum::serve(listener, router).await,
+        None => std::future::pending().await,
+    }
+}
+
+fn common_routes() -> Router<App> {
+    Router::new()
+        .route("/health", get(health))
+        .route("/assets/site.css", get(css))
+}
+
+fn public_router(app: App) -> Router {
+    public::router()
+        .merge(emergency::public_router())
+        .merge(webpush::router())
+        .merge(websub::router())
+        .merge(citizen::router())
+        .merge(calendar::router())
+        .route(
+            "/request-attachments/{id}/{attachment}",
+            get(admin::public_request_attachment),
+        )
+        .merge(exports::router())
+        .merge(publication::router())
+        .merge(audit::router())
+        .merge(payload::router())
+        .merge(common_routes())
+        .layer(DefaultBodyLimit::disable())
+        .layer(middleware::from_fn_with_state(app.clone(), serve_primary))
+        .layer(middleware::from_fn(security_headers))
+        .with_state(app)
+}
+
+fn routers(app: App) -> (Router, Router) {
+    let public = public_router(app.clone());
+    let admin = admin::router()
+        .merge(citizen::staff_router())
+        .merge(ocr::router())
+        .merge(common_routes())
+        .layer(DefaultBodyLimit::disable())
+        .layer(middleware::from_fn_with_state(app.clone(), admin_headers))
+        .layer(middleware::from_fn(security_headers))
+        .with_state(app);
+    (public, admin)
+}
+
+fn required_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
+    headers
+        .get(name)
+        .context(format!("Missing {name}"))?
+        .to_str()
+        .context(format!("Invalid {name}"))
+}

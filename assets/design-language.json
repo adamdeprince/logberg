@@ -1,0 +1,8 @@
+{
+  "palette": [
+    {"name":"Municipal green","foreground":"#172d24","background":"#eaf4ed"},
+    {"name":"Civic blue","foreground":"#142c51","background":"#e8f1ff"},
+    {"name":"Warm stone","foreground":"#453315","background":"#fff4dc"},
+    {"name":"Black on white","foreground":"#000000","background":"#ffffff"}
+  ]
+}

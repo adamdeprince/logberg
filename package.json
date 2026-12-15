@@ -1,0 +1,22 @@
+{
+  "dependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2",
+    "esbuild": "^0.28.2",
+    "pdfjs-dist": "5.4.624",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-basic": "^1.2.5",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-tables": "^1.8.5",
+    "prosemirror-view": "^1.44.1"
+  },
+  "private": true,
+  "scripts": {
+    "build": "esbuild assets/admin.src.js --bundle --format=esm '--external:/assets/ocr/*' --outfile=target/ui/admin.js && node scripts/build-browser-ocr.mjs"
+  },
+  "type": "module",
+  "license": "Apache-2.0"
+}

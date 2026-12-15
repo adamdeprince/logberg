@@ -1,0 +1,62 @@
+[package]
+name = "sovereignty"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1.0"
+ammonia = "4.1"
+muni-audit-protocol = { path = "crates/audit-protocol" }
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+clap = { version = "4.6", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+csv = "1.4"
+fs2 = "0.4"
+image = { version = "0.25.10", default-features = false, features = ["jpeg","png","webp"] }
+jiff = "0.2"
+lepton_jpeg = "=0.5.8"
+regex = "1"
+futures-util = "0.3"
+hex = "0.4"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["server", "http1", "tokio", "service"] }
+lopdf = "0.38"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls-manual-roots-no-provider"] }
+ring = "0.17"
+rusqlite = { version = "0.32", features = ["bundled", "backup", "blob"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+rustls-pemfile = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false }
+tokio-tungstenite = "0.28"
+tokio-util = { version = "0.7", features = ["io"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+ttf-parser = "0.25"
+tracing-subscriber = "0.3"
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+webpki-roots = "1"
+html5ever = "0.40"
+libm = "0.2"
+matrixmultiply = "0.3"
+safetensors = "0.7"
+strsim = "0.11"
+similar = "2.7"
+unicode-normalization = "0.1"
+unicode_categories = "0.1"
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[workspace]
+members = ["crates/audit-protocol", "crates/witness"]
+resolver = "3"
