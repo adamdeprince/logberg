@@ -29,6 +29,7 @@ mod publication;
 mod replication;
 mod search;
 mod store;
+mod validators;
 mod virtual_hosts;
 mod weather;
 mod webpush;
@@ -187,37 +188,143 @@ async fn css() -> impl IntoResponse {
     )
 }
 
-async fn security_headers(mut request: axum::extract::Request, next: Next) -> Response {
+#[derive(Clone)]
+struct Head;
+
+fn etag_matches(line: &str, tag: &str, strong: bool) -> bool {
+    // A comma is valid inside an opaque
+    // tag, so only split the list at the closing quote of each tag.
+    let mut rest = line.trim();
+    if rest == "*" {
+        return true;
+    }
+    if strong && tag.starts_with("W/") {
+        return false;
+    }
+    let expected = tag
+        .strip_prefix("W/")
+        .unwrap_or(tag)
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'));
+    let mut found = false;
+    while !rest.is_empty() {
+        if let Some(next) = rest.strip_prefix(',') {
+            rest = next.trim_start();
+            continue;
+        }
+        let weak = rest.starts_with("W/");
+        let Some(opaque) = rest.strip_prefix("W/").unwrap_or(rest).strip_prefix('"') else {
+            return false;
+        };
+        let Some((value, next)) = opaque.split_once('"') else {
+            return false;
+        };
+        if value.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+            return false;
+        }
+        found |= (!strong || !weak) && expected == Some(value);
+        rest = next.trim_start();
+        if !rest.is_empty() && !rest.starts_with(',') {
+            return false;
+        }
+    }
+    found
+}
+
+// Evaluate the selected representation before applying a Range. A failed
+// strong precondition takes precedence over a cache revalidation.
+fn read_precondition(request: &HeaderMap, tag: &str) -> Option<StatusCode> {
+    let matches = |name, strong| {
+        request
+            .get_all(name)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .any(|line| etag_matches(line, tag, strong))
+    };
+    if request.contains_key(header::IF_MATCH) && !matches(header::IF_MATCH, true) {
+        Some(StatusCode::PRECONDITION_FAILED)
+    } else if matches(header::IF_NONE_MATCH, false) {
+        Some(StatusCode::NOT_MODIFIED)
+    } else {
+        None
+    }
+}
+
+fn conditional_status(request: &HeaderMap, response: &HeaderMap) -> Option<StatusCode> {
+    read_precondition(request, response.get(header::ETAG)?.to_str().ok()?)
+}
+
+// An empty body with a known size of zero makes Axum emit Content-Length: 0
+// on HEAD, which is incorrect for streams whose GET length is unknown.
+fn empty_response_body() -> Body {
+    Body::from_stream(futures_util::stream::empty::<
+        Result<axum::body::Bytes, std::convert::Infallible>,
+    >())
+}
+
+fn apply_condition(response: &mut Response, status: StatusCode) {
+    *response.status_mut() = status;
+    response.headers_mut().remove(header::CONTENT_LENGTH);
+    response.headers_mut().remove(header::CONTENT_RANGE);
+    if status == StatusCode::PRECONDITION_FAILED {
+        let headers = response.headers_mut();
+        headers.remove(header::CONTENT_TYPE);
+        headers.remove(header::CONTENT_DISPOSITION);
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        *response.body_mut() = Body::empty();
+    } else {
+        *response.body_mut() = empty_response_body();
+    }
+}
+
+async fn security_headers(request: axum::extract::Request, next: Next) -> Response {
+    respond(request, next, None).await
+}
+
+async fn respond(
+    mut request: axum::extract::Request,
+    next: Next,
+    validator: Option<(&store::Store, validators::Ticket)>,
+) -> Response {
     let head = request.method() == axum::http::Method::HEAD;
     let read = request.method() == axum::http::Method::GET || head;
-    let condition = request
-        .headers()
-        .get_all(header::IF_NONE_MATCH)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
+    let static_file = request.uri().path().starts_with("/assets/")
+        || matches!(
+            request.uri().path(),
+            "/trust/witness.tar" | "/trust/protocol" | "/exports/schema.json"
+        );
+    let mut condition = HeaderMap::new();
+    for name in [header::IF_MATCH, header::IF_NONE_MATCH] {
+        for value in request.headers().get_all(&name) {
+            condition.append(name.clone(), value.clone());
+        }
+    }
     if head {
+        request.extensions_mut().insert(Head);
         *request.method_mut() = axum::http::Method::GET;
     }
     let mut response = next.run(request).await;
     if read
         && response.status() == StatusCode::OK
         && !response.headers().contains_key(header::ETAG)
-        && response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|mime| {
-                [
-                    "text/html",
-                    "text/css",
-                    "text/javascript",
-                    "application/javascript",
-                ]
-                .iter()
-                .any(|kind| mime.starts_with(kind))
-            })
+        && (static_file
+            && hyper::body::Body::size_hint(response.body())
+                .exact()
+                .is_some()
+            || response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|mime| {
+                    [
+                        "text/html",
+                        "text/css",
+                        "text/javascript",
+                        "application/javascript",
+                    ]
+                    .iter()
+                    .any(|kind| mime.starts_with(kind))
+                }))
     {
         let (mut parts, body) = response.into_parts();
         response = match axum::body::to_bytes(body, usize::MAX).await {
@@ -233,29 +340,14 @@ async fn security_headers(mut request: axum::extract::Request, next: Next) -> Re
             Err(error) => Error::from(anyhow::Error::from(error)).into_response(),
         };
     }
-    let matches = read
+    if let Some(size) = hyper::body::Body::size_hint(response.body()).exact()
+        && read
         && response.status() == StatusCode::OK
-        && response
-            .headers()
-            .get(header::ETAG)
-            .and_then(|tag| tag.to_str().ok())
-            .is_some_and(|tag| {
-                condition
-                    .iter()
-                    .flat_map(|line| line.split(','))
-                    .any(|value| {
-                        let value = value.trim();
-                        value == "*"
-                            || value.strip_prefix("W/").unwrap_or(value)
-                                == tag.strip_prefix("W/").unwrap_or(tag)
-                    })
-            });
-    if matches {
-        *response.status_mut() = StatusCode::NOT_MODIFIED;
-        response.headers_mut().remove(header::CONTENT_LENGTH);
-    }
-    if head || matches {
-        *response.body_mut() = Body::empty();
+    {
+        response
+            .headers_mut()
+            .entry(header::CONTENT_LENGTH)
+            .or_insert(size.into());
     }
     let headers = response.headers_mut();
     headers.insert(
@@ -270,6 +362,17 @@ async fn security_headers(mut request: axum::extract::Request, next: Next) -> Re
     headers
         .entry(header::CONTENT_SECURITY_POLICY)
         .or_insert(HeaderValue::from_static(CONTENT_POLICY));
+    if let Some((store, ticket)) = validator {
+        store.validators.finish(ticket, &mut response, &store.path);
+    }
+    if read
+        && response.status() == StatusCode::OK
+        && let Some(status) = conditional_status(&condition, response.headers())
+    {
+        apply_condition(&mut response, status);
+    } else if head {
+        *response.body_mut() = empty_response_body();
+    }
     response
 }
 
@@ -639,7 +742,10 @@ fn public_router(app: App) -> Router {
         .merge(common_routes())
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(app.clone(), serve_primary))
-        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn_with_state(
+            app.clone(),
+            validators::serve,
+        ))
         .with_state(app)
 }
 
@@ -663,3 +769,6 @@ fn required_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
         .to_str()
         .context(format!("Invalid {name}"))
 }
+
+#[cfg(test)]
+mod tests;

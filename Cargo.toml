@@ -20,6 +20,7 @@ jiff = "0.2"
 lepton_jpeg = "=0.5.8"
 regex = "1"
 futures-util = "0.3"
+hashlink = "0.9"
 hex = "0.4"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["server", "http1", "tokio", "service"] }

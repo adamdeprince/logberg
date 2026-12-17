@@ -132,6 +132,7 @@ pub fn select(app: &mut App, request: &Request, admin: bool) -> Web<()> {
             "This server is the standby".into(),
         ));
     }
+    crate::validators::check_alert(request, &conn);
     // Single-site installations historically allowed arbitrary proxy hostnames.
     // Keep checking after the last removal so a retired name cannot serve the default home.
     let enabled: bool = conn

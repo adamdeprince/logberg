@@ -2396,6 +2396,7 @@ dependencies = [
  "csv",
  "fs2",
  "futures-util",
+ "hashlink",
  "hex",
  "html5ever",
  "hyper",

@@ -52,6 +52,9 @@ pub struct Store {
     preview: Option<String>,
     pub virtual_host: Option<Arc<crate::virtual_hosts::VirtualHost>>,
     changes: tokio::sync::watch::Sender<()>,
+    #[cfg(test)]
+    pub(crate) read_opens: Arc<std::sync::atomic::AtomicUsize>,
+    pub(crate) validators: crate::validators::Cache,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -309,6 +312,7 @@ impl Store {
         )?;
         let (identity, _) = audit::identity(&tx)?.context("Missing audit identity")?;
         tx.commit()?;
+        self.validators.invalidate();
         Ok(identity)
     }
 
@@ -340,6 +344,7 @@ impl Store {
         set(&tx, "public_origin", &origin)?;
         crate::publication::rebuild(&tx, &origin)?;
         tx.commit()?;
+        self.validators.invalidate();
         Ok(())
     }
     pub fn open(path: PathBuf, role: &str) -> Result<Self> {
@@ -370,6 +375,9 @@ impl Store {
             preview: None,
             virtual_host: None,
             changes: tokio::sync::watch::Sender::new(()),
+            #[cfg(test)]
+            read_opens: Default::default(),
+            validators: Default::default(),
         })
     }
 
@@ -387,6 +395,9 @@ impl Store {
             preview: None,
             virtual_host: None,
             changes: tokio::sync::watch::Sender::new(()),
+            #[cfg(test)]
+            read_opens: Default::default(),
+            validators: Default::default(),
         })
     }
 
@@ -398,6 +409,9 @@ impl Store {
     }
 
     pub fn read(&self) -> Result<Connection> {
+        #[cfg(test)]
+        self.read_opens
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let conn = connect_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         if let Some(id) = &self.preview {
             conn.execute_batch("CREATE TEMP TABLE preview_context(id TEXT NOT NULL);")?;
@@ -475,6 +489,7 @@ impl Store {
         tx.execute("DELETE FROM local WHERE key = 'peer'", [])?;
         let after = position(&tx)?;
         tx.commit()?;
+        self.validators.invalidate();
         Ok(after)
     }
 
@@ -513,6 +528,7 @@ impl Store {
         }
         tx.commit()?;
         if changed {
+            self.validators.invalidate();
             self.changes.send_replace(());
         }
         Ok(response)
@@ -584,6 +600,7 @@ impl Store {
         apply(&tx, &mut event.clone(), None)?;
         set(&tx, "term", sender_term)?;
         tx.commit()?;
+        self.validators.invalidate();
         Ok(event.seq)
     }
 
@@ -692,6 +709,7 @@ impl Store {
         let result = load();
         if result.is_ok() {
             tx.commit()?;
+            self.validators.invalidate();
         } else {
             tx.rollback()?;
         }

@@ -36,6 +36,14 @@ In whole-site JSON and XML exports, each published document has an `original` do
 
 Record Viewer entries use the local date and time the event took place. Earlier entries can display the date alone. Public change history at `/trust` links to before-and-after comparisons. Collection downloads use the collection title as the filename.
 
+## Public HTTP revalidation
+
+Clients can save the `ETag` from a public GET and send it back in `If-None-Match`. Stable public responses use `Cache-Control: private, no-cache` so browsers revalidate before reuse. After the first request, matching GETs return `304 Not Modified` and HEAD requests return headers without opening SQLite, rendering pages or reading document bytes. For a download that must match a specific version, send a strong tag in `If-Match`. A mismatch returns `412 Precondition Failed` before the document is copied.
+
+Each server keeps a least-recently-used index of public response headers in memory, budgeted at 8 MiB per database. Keys distinguish hosts, paths and languages. Commits invalidate the index. A filesystem metadata check on the database and its write-ahead log also detects changes from a separate publisher. Unrelated writes may cause extra revalidation. Content hashes remain stable across restarts. Weak validators for streamed calendars, sitemaps and exports can change after a write or restart, allowing downloads to stream without buffering.
+
+Requests carrying cookies or credentials, private pages, weather, scheduled notices and month views bypass the index. An active alert with an expiration also disables reuse so an expired warning cannot linger.
+
 ## Virtual hosts
 
 One municipality can serve several public hostnames from the same database. For example, `example.gov`, `library.example.gov` and `parks.example.gov` can each open a different page at `/`. All three share one staff editor, page library, widget data, search index and publication history. Placing the same calendar on two home pages displays the same meetings on both. Every published page remains accessible from every host.

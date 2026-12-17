@@ -899,7 +899,7 @@ fn weather_html(conn: &Connection, zip: &str, lang: &str) -> Result<String> {
     Ok(out)
 }
 
-async fn home(app: App, Query(query): Query<PageQuery>) -> Web<Html<String>> {
+async fn home(app: App, Query(query): Query<PageQuery>) -> Web<Response> {
     let mut conn = app.store.read()?;
     let tx = conn.transaction().map_err(anyhow::Error::from)?;
     let site = Site::for_store(&tx, &app.store)?;
@@ -910,15 +910,9 @@ async fn home(app: App, Query(query): Query<PageQuery>) -> Web<Html<String>> {
         .as_ref()
         .and_then(|id| site.pages.get(id));
     let Some(page) = page else {
-        return Ok(themed_template(
-            &site,
-            lang,
-            "Home",
-            "/",
-            String::new(),
-            None,
-            false,
-        ));
+        return Ok(
+            themed_template(&site, lang, "Home", "/", String::new(), None, false).into_response(),
+        );
     };
     page_html(&tx, &site, page, lang, "/", &query)
 }
@@ -945,7 +939,6 @@ async fn page(
     }
     let lang = site.lang(query.lang.as_deref());
     page_html(&tx, &site, page, lang, &format!("/pages/{slug}"), &query)
-        .map(IntoResponse::into_response)
 }
 
 fn page_html(
@@ -955,7 +948,10 @@ fn page_html(
     lang: &str,
     path: &str,
     query: &PageQuery,
-) -> Web<Html<String>> {
+) -> Web<Response> {
+    let rendered = |html: Html<String>| {
+        crate::validators::widgets(html.into_response(), page.rows.iter().flatten())
+    };
     let (title, _) = model::localized(&page.title, lang, &site.settings.default_language);
     let mut banners = String::new();
     let mut rows = String::new();
@@ -991,7 +987,7 @@ fn page_html(
     } else {
         String::new()
     };
-    Ok(themed_template(
+    Ok(rendered(themed_template(
         site,
         lang,
         title,
@@ -999,14 +995,10 @@ fn page_html(
         body,
         page.background.as_deref(),
         utilities,
-    ))
+    )))
 }
 
-async fn widget(
-    app: App,
-    Path(id): Path<String>,
-    Query(query): Query<PageQuery>,
-) -> Web<Html<String>> {
+async fn widget(app: App, Path(id): Path<String>, Query(query): Query<PageQuery>) -> Web<Response> {
     let mut conn = app.store.read()?;
     let tx = conn.transaction().map_err(anyhow::Error::from)?;
     let site = Site::for_store(&tx, &app.store)?;
@@ -1021,18 +1013,22 @@ async fn widget(
         title
     };
     let html = widget_html(&tx, &site, widget, lang, &query, true)?;
-    Ok(themed_template(
-        &site,
-        lang,
-        title,
-        &format!("/widgets/{id}"),
-        format!(
-            "<div{}><h1>{}</h1><div class=\"panel\">{html}</div></div>",
-            site.font(widget),
-            esc(title)
-        ),
-        page.background.as_deref(),
-        true,
+    Ok(crate::validators::widgets(
+        themed_template(
+            &site,
+            lang,
+            title,
+            &format!("/widgets/{id}"),
+            format!(
+                "<div{}><h1>{}</h1><div class=\"panel\">{html}</div></div>",
+                site.font(widget),
+                esc(title)
+            ),
+            page.background.as_deref(),
+            true,
+        )
+        .into_response(),
+        std::iter::once(widget),
     ))
 }
 
@@ -2180,16 +2176,37 @@ fn asset_response(
     Ok(response)
 }
 
-async fn original(app: App, Path(id): Path<String>, RawQuery(query): RawQuery) -> Web<Response> {
-    let doc = {
+async fn original(
+    app: App,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    head: Option<axum::Extension<crate::Head>>,
+) -> Web<Response> {
+    let (snapshot, doc, info) = {
         let conn = app.store.read()?;
+        conn.execute_batch("BEGIN").map_err(anyhow::Error::from)?;
         let site = Site::for_store(&conn, &app.store)?;
-        lookup_document(&conn, &site, &id)?
+        let doc = lookup_document(&conn, &site, &id)?;
+        let (_, info) = store::asset_info(&conn, &doc.asset)?;
+        (conn, doc, info)
     };
-    serve_asset(
-        app,
+    let tag = format!("\"{}\"", doc.asset);
+    if head.is_some() || crate::read_precondition(&headers, &tag).is_some() {
+        return asset_response(
+            axum::body::Body::empty(),
+            &doc.asset,
+            &info.mime,
+            info.size,
+            Some(&doc.filename),
+        );
+    }
+    stream_asset(
+        app.image_cache,
+        snapshot,
         doc.asset,
-        Some(doc.filename),
+        info,
+        Some(&doc.filename),
         crate::image_delivery::bypass_insert(query.as_deref()),
     )
     .await
