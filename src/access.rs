@@ -552,6 +552,7 @@ pub fn edits(conn: &Connection, actor: &Access, edits: &[Edit], mode: ChangeAcce
                 || updated.languages != old_settings.languages
                 || updated.default_language != old_settings.default_language
                 || updated.home != old_settings.home
+                || updated.favicon != old_settings.favicon
                 || updated.copyright_notice != old_settings.copyright_notice
                 || updated.calendars != old_settings.calendars
                 || updated.calendar_fields != old_settings.calendar_fields
@@ -673,6 +674,8 @@ fn asset_access(conn: &Connection, user: &str, digest: &str, allow_review: bool)
     let published: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM objects AS o,json_tree(o.value,'$.rows') AS j
                        WHERE o.kind='page' AND j.key='asset' AND j.value=?1)
+         OR EXISTS(SELECT 1 FROM objects WHERE kind IN ('settings','virtual_host')
+                   AND json_extract(value,'$.favicon.asset')=?1)
          OR EXISTS(
             SELECT 1 FROM objects AS s,json_each(s.value,'$.emergency.images') AS i
             WHERE s.kind='settings' AND s.id='site' AND json_extract(s.value,'$.emergency.active')=1

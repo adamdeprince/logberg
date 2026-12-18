@@ -560,7 +560,6 @@ pub fn router() -> axum::Router<crate::App> {
         "/assets/layout.css"=>("text/css; charset=utf-8","../assets/layout.css"),
         "/assets/layout.js"=>("text/javascript; charset=utf-8","../assets/layout.js"),
         "/assets/sovereignty.css"=>("text/css; charset=utf-8","../assets/sovereignty/styles.css"),
-        "/assets/sovereignty.ico"=>("image/x-icon","../assets/sovereignty/favicon.ico"),
         "/assets/fonts/OFL-SourceSerif4.md"=>("text/plain; charset=utf-8","../assets/sovereignty/fonts/OFL-SourceSerif4.md"),
         "/assets/fonts/OFL-NotoSans.txt"=>("text/plain; charset=utf-8","../assets/sovereignty/fonts/OFL-NotoSans.txt"),
         "/assets/fonts/SourceSerif4-Regular.woff2"=>("font/woff2","../assets/sovereignty/fonts/SourceSerif4-Regular.woff2"),

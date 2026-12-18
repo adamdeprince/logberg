@@ -44,6 +44,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/019_virtual_hosts.sql"),
     include_str!("../migrations/020_traffic.sql"),
     include_str!("../migrations/021_traffic_hosts.sql"),
+    include_str!("../migrations/022_favicons.sql"),
 ];
 
 #[derive(Clone)]
@@ -656,6 +657,9 @@ impl Store {
                 INSERT INTO events SELECT seq,term,event FROM incoming.events;
             ",
             )?;
+            if schema >= 10 {
+                tx.execute_batch("INSERT OR IGNORE INTO published_asset_digests SELECT digest FROM incoming.published_asset_digests")?;
+            }
             if schema >= 17 {
                 tx.execute_batch("INSERT OR IGNORE INTO assets(digest,mime,data,jpeg_storage,jpeg_original_size)
                                   SELECT digest,mime,data,jpeg_storage,jpeg_original_size FROM incoming.assets;")?;
@@ -1106,6 +1110,17 @@ pub fn sniff(file: &mut File) -> Result<&'static str> {
         [b'%', b'P', b'D', b'F', b'-', ..] => Ok("application/pdf"),
         [137, b'P', b'N', b'G', 13, 10, 26, 10, ..] => Ok("image/png"),
         [255, 216, 255, ..] => Ok("image/jpeg"),
+        [0, 0, 1, 0, ..] => {
+            // Inspect the directory and the selected embedded PNG or bitmap.
+            let result = image::ImageReader::with_format(
+                std::io::BufReader::new(&mut *file),
+                image::ImageFormat::Ico,
+            )
+            .into_dimensions();
+            file.seek(SeekFrom::Start(0))?;
+            result.context("Invalid ICO file")?;
+            Ok("image/x-icon")
+        }
         [
             b'R',
             b'I',
@@ -1122,7 +1137,7 @@ pub fn sniff(file: &mut File) -> Result<&'static str> {
             ..,
         ] => Ok("image/webp"),
         [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Ok("image/gif"),
-        _ => bail!("Use a PDF, PNG, JPEG, WebP, or GIF"),
+        _ => bail!("Use a PDF, PNG, JPEG, WebP, GIF, or ICO"),
     }
 }
 

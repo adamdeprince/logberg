@@ -179,7 +179,7 @@ fn page(
     route: &str,
     body: String,
 ) -> Web<Html<String>> {
-    let site = Site::load(&app.store.read()?)?;
+    let site = Site::for_store(&app.store.read()?, &app.store)?;
     let lang = site.lang(lang);
     let title = tr(lang, title);
     Ok(template(
@@ -472,7 +472,7 @@ fn password_form(
 ) -> Web<Response> {
     let (_, account) = challenge(&app.store.read()?, id, secret)?
         .ok_or_else(|| Error::missing("This email link is invalid or expired"))?;
-    let site = Site::load(&app.store.read()?)?;
+    let site = Site::for_store(&app.store.read()?, &app.store)?;
     let lang = site.lang(lang);
     let title = if account.credential.is_some() {
         "Set a new password"

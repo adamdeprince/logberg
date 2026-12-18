@@ -75,6 +75,8 @@ impl Site {
         let mut site = Self::load(conn)?;
         if let Some(host) = &store.virtual_host {
             site.settings.home = Some(host.home.clone());
+            // No inheritance. A host with no icon has no icon link.
+            site.settings.favicon = host.favicon.clone();
         }
         Ok(site)
     }
@@ -355,6 +357,7 @@ pub fn view_router() -> Router<App> {
         )
         .route("/records/{id}", get(record))
         .route("/go/{kind}/{id}", get(go))
+        .route("/favicon.ico", get(favicon))
         .route("/media/{digest}", get(media))
         .route("/media/{digest}/screen/{width}", get(screen_image))
         .route("/documents/{id}/original", get(original))
@@ -589,6 +592,13 @@ fn framed_template(
         String::new()
     };
     let mut head = String::new();
+    if let Some(icon) = &site.settings.favicon {
+        let _ = write!(
+            head,
+            r#"<link rel="icon" href="/media/{}">"#,
+            esc(&icon.asset)
+        );
+    }
     let mut main_class = "public-main";
     let mut skip = skip;
     let mut footer = footer;
@@ -607,7 +617,7 @@ fn framed_template(
         head.push_str(r#"<link rel="stylesheet" href="/assets/site.css">"#);
     }
     if marketed {
-        head.push_str(r#"<link rel="stylesheet" href="/assets/sovereignty.css"><link rel="icon" href="/assets/sovereignty.ico">"#);
+        head.push_str(r#"<link rel="stylesheet" href="/assets/sovereignty.css">"#);
         let paper = theme
             .theme_colors
             .get("paper")
@@ -1109,6 +1119,7 @@ pub fn tr<'a>(lang: &str, value: &'a str) -> &'a str {
         "Page address" => ["Dirección de la página", "Adresse de la page"],
         "Description" => ["Descripción", "Description"],
         "Image" => ["Imagen", "Image"],
+        "Favicon" => ["Icono del sitio", "Icône du site"],
         "Alternative text" => ["Texto alternativo", "Texte de remplacement"],
         "Transcription" => ["Transcripción", "Transcription"],
         "Position" => ["Posición", "Position"],
@@ -2868,6 +2879,16 @@ async fn original(
     Ok(traffic::mark(response, &id, "original"))
 }
 
+// Browsers also probe this conventional path independently of the page head.
+async fn favicon(app: App) -> Web<Response> {
+    let icon = match &app.store.virtual_host {
+        Some(host) => host.favicon.clone(),
+        None => workflow::settings(&app.store.read()?)?.favicon,
+    }
+    .ok_or_else(|| Error::missing("Favicon not found"))?;
+    serve_asset(app, icon.asset, None, false).await
+}
+
 async fn media(app: App, Path(digest): Path<String>, RawQuery(query): RawQuery) -> Web<Response> {
     media_type(&app.store, &digest)?;
     serve_asset(
@@ -2963,6 +2984,8 @@ fn media_type(store: &crate::store::Store, digest: &str) -> Web<String> {
             .any(|widget| widget.body.image_assets().any(|asset| asset == digest));
         // Published media and whole-site exports are shared by all hosts.
         let mut published = content
+            || site.settings.favicon.as_ref().is_some_and(|icon|icon.asset==digest)
+            || conn.query_row("SELECT EXISTS(SELECT 1 FROM objects WHERE kind='virtual_host' AND json_extract(value,'$.favicon.asset')=?1)",[digest],|row|row.get::<_,bool>(0)).map_err(anyhow::Error::from)?
             || site.settings.active_emergency().is_some_and(|emergency| {
                 emergency.images.iter().any(|image| image.asset == digest)
             });

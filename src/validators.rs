@@ -292,6 +292,7 @@ fn key(app: &App, request: &Request) -> Option<(Key, bool)> {
             | "/ordinances/{id}"
             | "/ordinances/{id}/inline"
             | "/ordinances/collections/{id}/inline"
+            | "/favicon.ico"
             | "/media/{digest}"
             | "/media/{digest}/screen/{width}"
             | "/exports"

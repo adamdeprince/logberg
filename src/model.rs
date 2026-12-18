@@ -220,6 +220,8 @@ pub fn link_target(value: &str) -> bool {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favicon: Option<Icon>,
     pub name: Text,
     pub default_language: String,
     pub languages: Vec<String>,
@@ -356,6 +358,7 @@ impl Default for Settings {
             languages: vec!["en".into()],
             independent_approval: false,
             home: None,
+            favicon: None,
             copyright_notice: false,
             calendar_time_zone: None,
             calendars: BTreeMap::new(),
@@ -734,7 +737,7 @@ pub struct Link {
     #[serde(default)]
     pub children: Vec<Link>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<MenuIcon>,
+    pub icon: Option<Icon>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -793,8 +796,8 @@ pub struct ServiceStep {
     pub description: Text,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct MenuIcon {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Icon {
     pub asset: String,
 }
 
@@ -1025,11 +1028,23 @@ pub fn validate(kind: &str, input: Value) -> Result<Value> {
         "virtual_host" => {
             let mut host: crate::virtual_hosts::VirtualHost = serde_json::from_value(input)?;
             host.hostname = crate::virtual_hosts::hostname(&host.hostname)?;
+            ensure!(
+                host.favicon
+                    .as_ref()
+                    .is_none_or(|icon| asset_digest(&icon.asset)),
+                "Invalid favicon"
+            );
             ensure!(identifier(&host.home), "Select a home page");
             Ok(serde_json::to_value(host)?)
         }
         "settings" => {
             let mut item: Settings = serde_json::from_value(input)?;
+            ensure!(
+                item.favicon
+                    .as_ref()
+                    .is_none_or(|icon| asset_digest(&icon.asset)),
+                "Invalid favicon"
+            );
             ensure!(
                 item.languages.iter().all(|value| language(value)),
                 "Invalid language tag"

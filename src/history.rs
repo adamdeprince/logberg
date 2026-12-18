@@ -652,9 +652,15 @@ fn content(
             let host: crate::virtual_hosts::VirtualHost = model::decode(value.clone(), kind)?;
             lines.push(host.hostname);
             lines.reference("Homepage", &host.home);
+            if let Some(icon) = host.favicon {
+                lines.reference("Favicon", &icon.asset);
+            }
         }
         "settings" => {
             let settings: Settings = model::decode(value.clone(), kind)?;
+            if let Some(icon) = &settings.favicon {
+                lines.reference("Favicon", &icon.asset);
+            }
             lines.extend([
                 localized(&settings.name),
                 format!(

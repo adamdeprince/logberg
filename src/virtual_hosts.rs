@@ -23,6 +23,8 @@ use crate::{
 pub struct VirtualHost {
     pub hostname: String,
     pub home: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favicon: Option<model::Icon>,
 }
 
 pub fn hostname(input: &str) -> Result<String> {

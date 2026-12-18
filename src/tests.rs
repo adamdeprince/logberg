@@ -2454,6 +2454,12 @@ async fn signed_merge_two_witnesses_and_rollback_evidence() -> Result<()> {
     );
     let (status, _, archive) = get("/audit/export".into()).await?;
     assert_eq!(status, StatusCode::OK);
+    assert!(
+        !archive
+            .windows(original.len())
+            .any(|window| window == original)
+    );
+    assert!(archive.len() < original.len());
     if let Some(path) = std::env::var_os("MUNI_DEMO_OUTPUT") {
         let path = std::path::PathBuf::from(path);
         let identity_json = serde_json::to_vec(&json!({
@@ -4673,6 +4679,24 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
             String::from_utf8(to_bytes(response.into_body(), usize::MAX).await?.to_vec())?,
         ))
     };
+    let icon_response = async |host: &str, tag: Option<&str>| -> Result<_> {
+        let mut request = Request::get("/favicon.ico").header(header::HOST, host);
+        if let Some(tag) = tag {
+            request = request.header(header::IF_NONE_MATCH, tag);
+        }
+        let response = public.clone().oneshot(request.body(Body::empty())?).await?;
+        let (parts, body) = response.into_parts();
+        Ok((
+            parts.status,
+            parts.headers,
+            to_bytes(body, usize::MAX).await?,
+        ))
+    };
+    assert_eq!(
+        icon_response("example.test", None).await?.0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(!get("example.test", "/").await?.1.contains(r#"rel="icon""#));
     let home = workflow::settings(&store.read()?)?.home.unwrap();
     let library = model::id();
     let parks = model::id();
@@ -4711,6 +4735,55 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
             })),
         )
     };
+    // Uploading an icon only stores the asset. The host or settings edit
+    // publishes its digest after approval.
+    let before_upload = crate::audit::head(&store.read()?)?;
+    let upload = async |bytes: Vec<u8>, mime: &str| -> Result<String> {
+        let (status, _, body) = call(
+            &admin,
+            "POST",
+            &format!("/api/uploads?draft={draft}"),
+            Some(&cookie),
+            Body::from(bytes),
+            mime,
+        )
+        .await?;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let result = serde_json::from_slice::<Value>(&body)?;
+        assert_eq!(result["mime"], mime);
+        Ok(result["asset"].as_str().unwrap().into())
+    };
+    let ico = include_bytes!("../assets/sovereignty/favicon.ico");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(32, 32).write_to(&mut png, image::ImageFormat::Png)?;
+    let png = png.into_inner();
+    let main_icon = upload(ico.to_vec(), "image/x-icon").await?;
+    let parks_icon = upload(png.clone(), "image/png").await?;
+    let pdf = upload(b"%PDF-1.7\nnot an icon".to_vec(), "application/pdf").await?;
+    assert_eq!(crate::audit::head(&store.read()?)?, before_upload);
+    let with_icon = |id: &str, asset: &str| {
+        let mut item = host(id, "parks.test", &parks);
+        item.value.as_mut().unwrap()["favicon"] = json!({"asset":asset});
+        item
+    };
+    for bad in [
+        &pdf,
+        &"0".repeat(128),
+        &"https://example.test/remote".to_string(),
+    ] {
+        assert!(
+            save(
+                &draft,
+                vec![
+                    page(&parks, "parks", "Town parks"),
+                    with_icon(&parks_host, bad)
+                ]
+            )
+            .is_err()
+        );
+    }
+    let mut primary_settings = serde_json::to_value(workflow::settings(&store.read()?)?)?;
+    primary_settings["favicon"] = json!({"asset":main_icon});
     for name in [
         "",
         "*.test",
@@ -4755,9 +4828,20 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
                 ),
             ),
             host(&library_host, "Library.Test", &library),
-            host(&parks_host, "parks.test", &parks),
+            with_icon(&parks_host, &parks_icon),
+            edit("settings", "site", Some(primary_settings.clone())),
         ],
     )?;
+    assert_eq!(
+        icon_response("example.test", None).await?.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        get("example.test", &format!("/media/{parks_icon}"))
+            .await?
+            .0,
+        StatusCode::NOT_FOUND
+    );
     let preview = format!("/changeset/{draft}/hosts/{library_host}/");
     let (status, _, body) = call(
         &admin,
@@ -4769,7 +4853,21 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
     )
     .await?;
     assert_eq!(status, StatusCode::OK);
-    assert!(String::from_utf8(body.to_vec())?.contains("Library hours"));
+    let preview_html = String::from_utf8(body.to_vec())?;
+    assert!(preview_html.contains("Library hours") && !preview_html.contains(r#"rel="icon""#));
+    let (status, _, preview) = call(
+        &admin,
+        "GET",
+        &format!("/changeset/{draft}/hosts/{parks_host}/"),
+        Some(&cookie),
+        Body::empty(),
+        "text/html",
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    assert!(String::from_utf8(preview.to_vec())?.contains(&format!(
+        "/changeset/{draft}/hosts/{parks_host}/media/{parks_icon}"
+    )));
     assert!(!get("library.test", "/").await?.1.contains("Library hours"));
     workflow::action(&store, "admin", &draft, "submit")?;
     assert_eq!(crate::audit::head(&store.read()?)?, Some(before));
@@ -4803,6 +4901,33 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
     for host in ["example.test", "library.test", "parks.test"] {
         assert_eq!(visits(host).await?, 0);
     }
+    for (hostname, asset, bytes, mime) in [
+        ("example.test", &main_icon, ico.as_slice(), "image/x-icon"),
+        ("parks.test", &parks_icon, png.as_slice(), "image/png"),
+    ] {
+        let (status, headers, body) = icon_response(hostname, None).await?;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], mime);
+        assert_eq!(body.as_ref(), bytes);
+        assert_eq!(
+            icon_response(hostname, Some(headers[header::ETAG].to_str()?))
+                .await?
+                .0,
+            StatusCode::NOT_MODIFIED
+        );
+        for path in ["/exports", "/trust", "/account"] {
+            let (status, html) = get(hostname, path).await?;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert!(
+                html.contains(&format!(r#"<link rel="icon" href="/media/{asset}">"#)),
+                "{hostname} {path}"
+            );
+        }
+    }
+    assert_eq!(
+        icon_response("library.test", None).await?.0,
+        StatusCode::NOT_FOUND
+    );
     for (name, title, slug) in [
         ("example.test", "Town Hall", "home"),
         ("LIBRARY.TEST:443", "Library hours", "library"),
@@ -4810,6 +4935,7 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
     ] {
         let (status, html) = get(name, "/").await?;
         assert_eq!(status, StatusCode::OK);
+        assert_eq!(html.contains(r#"rel="icon""#), name != "LIBRARY.TEST:443");
         assert!(
             html.contains(title) && html.contains("Shared meeting"),
             "{html}"
@@ -4904,10 +5030,20 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
         .1,
     )?;
     assert_eq!(payload["virtual_hosts"], data["virtual_hosts"]);
+    assert_eq!(payload["settings"]["favicon"]["asset"], main_icon);
+    assert_eq!(payload["assets"][&main_icon]["length"], ico.len());
+    assert_eq!(payload["assets"][&parks_icon]["sha3_512"], parks_icon);
+    assert_eq!(data["assets"][&parks_icon]["mime"], "image/png");
+    assert!(data["assets"].get(&pdf).is_none());
     let mut log = muni_witness::Log::open_write(&dir.path().join("witness.db"), identity)?;
     let mut stream = socket_at(public.clone(), "library.test", "/audit/stream", None).await?;
     muni_witness::collect(&mut log, &mut stream, true).await?;
     assert_eq!(log.verify()?, Some(head));
+    let mut chain = Vec::new();
+    log.export(&mut chain)?;
+    for body in [ico.as_slice(), png.as_slice()] {
+        assert!(!chain.windows(body.len()).any(|window| window == body));
+    }
     let directory = dir.path().join("payloads");
     muni_witness::payload::collect(&log, &directory, async |path: String| {
         use futures_util::TryStreamExt;
@@ -4930,6 +5066,11 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
         })
     })
     .await?;
+    assert_eq!(std::fs::read(directory.join(&main_icon))?, ico.as_slice());
+    assert_eq!(std::fs::read(directory.join(&parks_icon))?, png);
+    let mut after_download = Vec::new();
+    log.export(&mut after_download)?;
+    assert_eq!(chain, after_download);
     let output = dir.path().join("recovered.json");
     assert_eq!(
         muni_witness::payload::recover(&log, &directory, head.0, &output)?,
@@ -4971,7 +5112,18 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
     );
     assert_eq!(visits("books.test").await?, library_visits);
     assert!(get("books.test", "/").await?.1.contains("Town parks"));
+    assert_eq!(
+        get("example.test", &format!("/media/{parks_icon}"))
+            .await?
+            .0,
+        StatusCode::NOT_FOUND
+    );
     let spare = open(dir.path(), "spare", "spare")?;
+    for asset in [&main_icon, &parks_icon, &pdf] {
+        let mut f = tempfile::tempfile()?;
+        let (mime, _) = store.copy_asset(asset, &mut f)?;
+        spare.add_asset("replication", &mut f, Some(asset), &mime)?;
+    }
     while let Some(event) = store.next(spare.position()?.checkpoint)? {
         spare.receive(&event, event.term)?;
     }
@@ -4992,6 +5144,31 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
         StatusCode::MISDIRECTED_REQUEST
     );
     assert!(get("example.test", "/").await?.1.contains("Town Hall"));
+    for icon in [Some(&parks_icon), None] {
+        let draft = workflow::new_draft(&store, "admin", "Change icon".into())?;
+        primary_settings["favicon"] = icon.map_or(Value::Null, |id| json!({"asset":id}));
+        save(
+            &draft,
+            vec![edit("settings", "site", Some(primary_settings.clone()))],
+        )?;
+        workflow::action(&store, "admin", &draft, "submit")?;
+        workflow::action(&store, "admin", &draft, "approve")?;
+        let (status, _, bytes) =
+            icon_response("example.test", Some(&format!("\"{main_icon}\""))).await?;
+        if icon.is_some() {
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(bytes.as_ref(), png);
+        } else {
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+        let revision = store.position()?.checkpoint;
+        let (_, html) = get("example.test", &format!("/trust/{revision}/settings/site")).await?;
+        assert!(html.contains("Favicon"));
+        assert_eq!(
+            get("example.test", "/").await?.1.contains(r#"rel="icon""#),
+            icon.is_some()
+        );
+    }
     Ok(())
 }
 

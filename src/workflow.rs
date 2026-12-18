@@ -472,7 +472,15 @@ fn check_assets(conn: &Connection, user: &str, edit: &Edit) -> Result<()> {
     let Some(value) = &edit.value else {
         return Ok(());
     };
-    if edit.kind == "document" {
+    if matches!(edit.kind.as_str(), "settings" | "virtual_host") {
+        if let Some(digest) = value.pointer("/favicon/asset").and_then(Value::as_str) {
+            access::require_publication_asset(conn, user, digest)?;
+            ensure!(
+                store::asset_mime(conn, digest)?.is_some_and(|mime| mime.starts_with("image/")),
+                "Choose an uploaded image for the favicon"
+            );
+        }
+    } else if edit.kind == "document" {
         let document: Document = model::decode(value.clone(), "document")?;
         access::require_publication_asset(conn, user, &document.asset)?;
     } else if edit.kind == "page" {
@@ -535,7 +543,7 @@ fn discard_uploads(conn: &Connection, draft: &str, changes: &mut Vec<Operation>)
         let keep: bool = conn.query_row(
             "SELECT EXISTS (
                 SELECT 1 FROM objects AS o, json_tree(o.value) AS j
-                WHERE o.kind IN ('page','document','settings','edit','draft_asset','draft_history')
+                WHERE o.kind IN ('page','document','settings','virtual_host','edit','draft_asset','draft_history')
                   AND NOT (o.kind IN ('edit','draft_asset') AND COALESCE(json_extract(o.value,'$.draft'),'')=?1)
                   AND j.key='asset' AND j.value=?2
             ) OR EXISTS (SELECT 1 FROM audit_payload_asset_refs WHERE digest=?2)

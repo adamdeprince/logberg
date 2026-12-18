@@ -232,6 +232,8 @@ async fn schema(app: App) -> Web<axum::Json<Value>> {
             "emergency_revision":{"type":"string"}
         });
     }
+    let favicon = json!({"type":"object","required":["asset"],"properties":{"asset":{"type":"string","pattern":"^([0-9a-f]{64}|[0-9a-f]{128})$"}}});
+    settings["properties"]["favicon"] = favicon.clone();
     Ok(axum::Json(json!({
         "$schema":"https://json-schema.org/draft/2020-12/schema",
         "title": "Sovereignty public site export",
@@ -239,7 +241,7 @@ async fn schema(app: App) -> Web<axum::Json<Value>> {
         "properties":{
             "settings":settings,
             "virtual_hosts":{"type":"array","items":{"type":"object","required":["id","hostname","home"],
-                "properties":{"id":{"type":"string","format":"uuid"},"hostname":{"type":"string","format":"hostname"},"home":{"type":"string","format":"uuid"}}}},
+                "properties":{"id":{"type":"string","format":"uuid"},"hostname":{"type":"string","format":"hostname"},"home":{"type":"string","format":"uuid"},"favicon":favicon}}},
             "pages":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"object"},"slug":{"type":"string"},"rows":{"type":"array"}}}},
             "collections":{"type":"object","properties":definitions,"additionalProperties":false},
             "assets":{"type":"object","additionalProperties":{
@@ -349,6 +351,9 @@ pub(crate) fn write_site(
     let mut assets = BTreeMap::<String, Option<String>>::new();
     let mut fingerprints = BTreeMap::<String, String>::new();
     let mut settings = serde_json::to_value(&site_settings)?;
+    if let Some(icon) = &site_settings.favicon {
+        assets.insert(icon.asset.clone(), None);
+    }
     if let Some(fields) = settings.as_object_mut() {
         fields.remove("save_metadata");
         if let Some(emergency) = site_settings.active_emergency() {
@@ -381,6 +386,9 @@ pub(crate) fn write_site(
     // Preserve the signed v1 bytes when replaying pre-virtual-host publications.
     let mut started = false;
     store::for_each(conn, "virtual_host", |id, mut host| {
+        if let Some(asset) = host.pointer("/favicon/asset").and_then(Value::as_str) {
+            assets.insert(asset.to_owned(), None);
+        }
         host["id"] = json!(id);
         if as_xml {
             if !started {

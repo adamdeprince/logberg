@@ -490,16 +490,34 @@ assert.deepEqual(roles.at(-1).rules, [{ permission:"edit_content",deny:false,sco
 assert.match(document.querySelector("main").textContent, /Parks editor/);
 
 await navigate("#settings");
+async function selectFavicon(container) {
+  const clickIn = (node,label) => [...node.querySelectorAll("button")].find(b=>b.textContent===label).click();
+  clickIn(container,"Upload favicon");
+  const dialog = [...document.querySelectorAll("dialog")].at(-1);
+  const picker = dialog.querySelector('input[type="file"]');
+  assert(picker.accept.includes(".ico"));
+  Object.defineProperty(picker,"files",{value:[new File([Uint8Array.of(255,216,255)], "town.jpg", { type:"image/jpeg" })]});
+  clickIn(dialog,"Upload");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(uploadQueries.at(-1).get("draft"),draft);
+  clickIn(dialog,"Save");
+  await new Promise(resolve => setImmediate(resolve));
+  assert(container.querySelector('img[alt="Current favicon"]').src.endsWith("/media/"+"b".repeat(128)));
+}
+await selectFavicon(document.querySelector("main"));
+withText("Remove favicon").click();
+assert(!document.querySelector('img[alt="Current favicon"]'));
 withText("Create virtual host").click();
 const hostModal = document.querySelector("dialog");
 assert.match(hostModal.textContent, /does not create DNS records/);
 labeled(hostModal, "Hostname").value = "library.example.gov";
 labeled(hostModal, "Home page").value = secondPlacementPage;
+await selectFavicon(hostModal);
 hostModal.querySelector("button.primary").click();
 await new Promise((resolve) => setImmediate(resolve));
 const hostEdit = saved.edits[0];
 assert.equal(hostEdit.kind, "virtual_host");
-assert.deepEqual(hostEdit.value, { hostname: "library.example.gov", home: secondPlacementPage });
+assert.deepEqual(hostEdit.value, { hostname: "library.example.gov", home: secondPlacementPage, favicon:{asset:"b".repeat(128)} });
 assert(document.querySelector('a[href="/changeset/' + draft + '/hosts/' + hostEdit.target + '/"]'));
 withText("Create account").click();
 const accountModal = document.querySelector("dialog");

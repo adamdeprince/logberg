@@ -1438,8 +1438,8 @@ function fieldEditor(fields, lang, changed) {
   return wrapper;
 }
 
-function assetDialog(initialLanguage, { imageOnly = false, original, attachToDraft = true, menuIcon = false, imageSource = false, documentOcr = false, editorialContext } = {}) {
-  return dialog(imageOnly ? "Insert image" : "Upload", ({ close, finish }) => {
+function assetDialog(initialLanguage, { imageOnly = false, original, attachToDraft = true, menuIcon = false, favicon = false, imageSource = false, documentOcr = false, editorialContext } = {}) {
+  return dialog(favicon ? "Favicon" : imageOnly ? "Insert image" : "Upload", ({ close, finish }) => {
     let lang = initialLanguage;
     let displayWidth = original?.display_width ?? null;
     let uploaded = original ? {
@@ -1448,7 +1448,7 @@ function assetDialog(initialLanguage, { imageOnly = false, original, attachToDra
     } : null;
     const accessibility = structuredClone(original?.accessibility || { mode: "manual", description: {}, transcription: {} });
     const allowUpload = permitted("upload");
-    const file = input({ type: "file", accept: imageOnly ? "image/png,image/jpeg,image/webp,image/gif" : "application/pdf,image/png,image/jpeg,image/webp,image/gif" });
+    const file = input({ type: "file", accept: favicon ? ".ico,image/x-icon,image/vnd.microsoft.icon,image/png,image/jpeg,image/webp,image/gif" : imageOnly ? "image/png,image/jpeg,image/webp,image/gif" : "application/pdf,image/png,image/jpeg,image/webp,image/gif" });
     const optimize = input({ type: "checkbox" });
     const optimizeLabel = element("label", { hidden: true }, optimize,
       " " + t("Losslessly optimize as a baseline JPEG with jpegtran. Leave unchecked to keep the file exactly as selected."));
@@ -1530,7 +1530,7 @@ function assetDialog(initialLanguage, { imageOnly = false, original, attachToDra
       uploaded = { ...result, filename: selected.name };
       localFile = selected;
       displayWidth = null;
-      accessibility.mode = menuIcon || imageSource ? "decorative" : uploaded.mime === "application/pdf" ? "checked" : "manual";
+      accessibility.mode = menuIcon || favicon || imageSource ? "decorative" : uploaded.mime === "application/pdf" ? "checked" : "manual";
       accessibility.description = {};
       accessibility.transcription = {};
       extractionMessage = "";
@@ -1565,9 +1565,9 @@ function assetDialog(initialLanguage, { imageOnly = false, original, attachToDra
       if (!uploaded) return;
       const pdf = uploaded.mime === "application/pdf";
       options.append(element("p", {}, t("Current file") + " · " + uploaded.filename));
-      if (menuIcon || imageSource) {
+      if (menuIcon || favicon || imageSource) {
         options.append(element("img", { class: imageSource ? "asset-preview" : "menu-icon", src: "/media/" + uploaded.asset, alt: "" }),
-          text(t(imageSource ? "This source uses the main image description." : "The link label describes this icon.")));
+          text(t(favicon ? "The browser shows this image beside the page title." : imageSource ? "This source uses the main image description." : "The link label describes this icon.")));
         return;
       }
       if (!pdf) {
@@ -2849,21 +2849,46 @@ async function emergencySettings(box, presetsMode, epoch) {
   }
 }
 
+function faviconField(current, changed) {
+  const box = element("fieldset");
+  const update = (asset) => {
+    if (asset) current.favicon = { asset };
+    else delete current.favicon;
+    changed?.();
+    paint();
+    box.querySelector("button")?.focus();
+  };
+  const paint = () => replace(box,
+    element("legend", {}, t("Favicon")),
+    row(current.favicon
+      ? element("img", { class: "menu-icon", src: "/media/" + current.favicon.asset, alt: t("Current favicon") })
+      : text(t("No favicon")),
+      permitted("upload") && button(current.favicon ? "Replace favicon" : "Upload favicon", async () => {
+        const chosen = await assetDialog(settings().default_language, { imageOnly: true, favicon: true });
+        if (chosen) update(chosen.asset);
+      }),
+      current.favicon && button("Remove favicon", () => update(null))),
+    text(t("Choose a square PNG or ICO. Leave this empty to show no site icon.")));
+  paint();
+  return box;
+}
+
 function virtualHostSettings() {
   const choices = pages().map(([id, page]) => [id, titleOf(page.title) + " · /pages/" + page.slug]);
   const labels = new Map(choices);
   const edit = (id, host) => dialog(host ? "Edit virtual host" : "Create virtual host", ({ close, finish }) => {
+    const current = structuredClone(host || {});
     const hostname = input({ required: true, value: host?.hostname, placeholder: "library.example.gov", spellcheck: "false", autocapitalize: "none" });
     const home = choose([["", t("Select a page")], ...choices], host?.home || "", { required: true });
     const feedback = report();
     const save = element("button", { class: "primary" }, t("Save to change set"));
     const submit = run(save, feedback, async () => {
-      await saveEdits([{ kind: "virtual_host", target: id, value: { hostname: hostname.value.trim(), home: home.value } }], t("Virtual hosts"));
+      await saveEdits([{ kind: "virtual_host", target: id, value: { ...current, hostname: hostname.value.trim(), home: home.value } }], t("Virtual hosts"));
       finish(true);
       render();
     });
     return element("form", { class: "stack", onsubmit: (event) => { event.preventDefault(); submit(); } },
-      field("Hostname", hostname), field("Home page", home),
+      field("Hostname", hostname), field("Home page", home), faviconField(current),
       text(t("Creating a virtual host does not create DNS records. Point the hostname to this server separately.")),
       row(save, close), feedback);
   });
@@ -2974,7 +2999,7 @@ function siteSettings(box) {
     const repaint = () => replace(publicationSettings, siteEditable ? [
       publication, field("Default language", defaultLanguage),
       localeControl(lang, (next) => { lang = next; repaint(); }),
-      localizedField("Site name", current.name, lang), field("Home page", home),
+      localizedField("Site name", current.name, lang), field("Home page", home), faviconField(current, keepSettings),
       field("Calendar time zone", timeZone), timeZoneHelp,
       element("fieldset", {}, element("legend", {}, t("Shared calendars")),
         text(t("Create calendars here, enter events in Records, then select calendars in each calendar widget. All shared calendars use the same event fields.")),

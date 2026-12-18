@@ -63,6 +63,12 @@ One municipality can serve several public hostnames from the same database. For 
 3. Save to the change set, preview the host from Settings, then submit and approve. Changes to hostnames and home pages follow the same workflow. Reassign a host or remove it before withdrawing its home page.
 4. Configure DNS and HTTPS for each hostname separately. The CMS does not create DNS records. See [hosting and certificates](docs/https-deployment.md#additional-public-hostnames).
 
+### Favicons
+
+Use **Settings → Favicon** for the primary domain. For another domain, open **Settings → Virtual hosts**, choose the host and use its own **Favicon** field. Upload a square PNG or ICO, replace it or remove it, then save, submit and approve the change set. Each host starts without an icon. An empty field omits the icon link and returns 404 at `/favicon.ico`, even when another domain has an icon.
+
+Publication history shows the settings or virtual host change. On signed sites, the signed site snapshot binds the favicon asset ID to its MIME type, byte length and SHA3-512 digest. The witness chain carries publication events and checkpoints. Uploaded image and document bytes stay outside that chain. Witnesses opting into payload collection can download and verify the files separately. Upgrade the spare before moving the primary to schema 22.
+
 The whole-site JSON and XML exports from any public hostname include every published host mapping under `virtual_hosts` when present. Each entry contains its `id`, `hostname` and `home` page ID. The primary page is in `settings.home`. The primary and staff origins remain deployment settings.
 
 **Upgrade spares and witness tools before publishing the first virtual host.** On installations with public signing, each host publication or removal produces a separate event on the shared chain. A payload witness can recover all published mappings and content from any one public hostname. A chain-only witness retains the event history. See [witness setup and recovery](docs/admin-and-witness.md).
