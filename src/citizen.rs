@@ -944,3 +944,256 @@ async fn staff_review(
     .map_err(Error::administrative)?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use serde_json::json;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    async fn submit(
+        public: &Router,
+        path: &str,
+        cookie: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<Response> {
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(fields.iter().copied())
+            .finish();
+        Ok(public
+            .clone()
+            .oneshot(
+                Request::post(path)
+                    .header(header::ORIGIN, "https://example.test")
+                    .header(header::COOKIE, cookie)
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(body))?,
+            )
+            .await?)
+    }
+
+    #[tokio::test]
+    async fn verification_recovery_and_transcript_conflicts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let store = Store::open(dir.path().join("town.sqlite3"), "primary")?;
+        crate::workflow::bootstrap(&store, "admin", Some("test-muni-passphrase"))?;
+        let app = crate::tests::app(store.clone())?;
+        let admin_cookie = app.auth.login(&store, "admin", "test-muni-passphrase")?;
+        let admin_cookie = admin_cookie.split(';').next().unwrap();
+        let (public, admin) = crate::routers(app);
+        let email = "clerk-reader@example.test";
+        let password = "first passphrase";
+        let login = [("email", email), ("password", password)];
+        let set = |password| [("password", password), ("confirmation", password)];
+        let (id, secret) = issue(&store, email, false)?.context("verification token")?;
+        let verification = format!("/account/email/{id}/{secret}");
+        assert_eq!(
+            submit(&public, "/account/login", "", &login)
+                .await?
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(issue(&store, email, true)?.is_none());
+        assert_eq!(
+            submit(&public, &verification, "", &set(password))
+                .await?
+                .status(),
+            StatusCode::SEE_OTHER
+        );
+        assert_eq!(
+            submit(&public, &verification, "", &set(password))
+                .await?
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let response = submit(&public, "/account/login", "", &login).await?;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let citizen_cookie = response.headers()[header::SET_COOKIE]
+            .to_str()?
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let admin_state = admin
+            .clone()
+            .oneshot(
+                Request::get("/api/state")
+                    .header(header::COOKIE, &citizen_cookie)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(admin_state.status(), StatusCode::UNAUTHORIZED);
+        let (id, secret) = issue(&store, email, true)?.context("recovery token")?;
+        let recovery = format!("/account/email/{id}/{secret}");
+        let fresh = "second passphrase";
+        assert_eq!(
+            submit(&public, &recovery, "", &set(fresh)).await?.status(),
+            StatusCode::SEE_OTHER
+        );
+        assert_eq!(
+            submit(&public, "/account/login", "", &login)
+                .await?
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let response = submit(
+            &public,
+            "/account/login",
+            "",
+            &[("email", email), ("password", fresh)],
+        )
+        .await?;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let fresh_cookie = response.headers()[header::SET_COOKIE]
+            .to_str()?
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+
+        let home = crate::workflow::settings(&store.read()?)?.home.unwrap();
+        let viewer = model::id();
+        let document_id = model::id();
+        let mut doc: Document = serde_json::from_value(json!({
+            "title":{"en":"Minutes"}, "date":"2026-12-06", "asset":"test", "filename":"minutes.pdf", "viewers":[viewer],
+            "accessibility":{"mode":"manual","transcription":{"en":"Original text"}}
+        }))?;
+        store.change("admin", "test published document", |_| {
+            Ok((
+                vec![
+                    Operation::put(
+                        "page",
+                        &home,
+                        json!({"slug":"home","title":{"en":"Home"},"rows":[
+                            [{"id":viewer,"type":"documents","title":{"en":"Minutes"}}]
+                        ]}),
+                    )?,
+                    Operation::put("document", &document_id, &doc)?,
+                ],
+                (),
+            ))
+        })?;
+        let path = format!("/documents/{document_id}/suggest-transcript");
+        let base = basis(&doc, "en");
+        let proposed = [
+            ("lang", "en"),
+            ("base", base.as_str()),
+            ("text", "Corrected text"),
+        ];
+        assert_eq!(
+            submit(&public, &path, &citizen_cookie, &proposed)
+                .await?
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            submit(&public, &path, &fresh_cookie, &proposed)
+                .await?
+                .status(),
+            StatusCode::SEE_OTHER
+        );
+        let suggestion_id: String = store.read()?.query_row(
+            "SELECT id FROM objects WHERE kind='transcript_suggestion'",
+            [],
+            |row| row.get(0),
+        )?;
+        doc.accessibility
+            .transcription
+            .insert("en".into(), "Updated text".into());
+        store.change("admin", "test publication", |_| {
+            Ok((vec![Operation::put("document", &document_id, &doc)?], ()))
+        })?;
+        let response = public
+            .clone()
+            .oneshot(
+                Request::get("/account")
+                    .header(header::COOKIE, &fresh_cookie)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let body = to_bytes(response.into_body(), usize::MAX).await?;
+        assert!(std::str::from_utf8(&body)?.contains("Resolve conflict"));
+        let revise = format!("/account/suggestions/{suggestion_id}");
+        assert_eq!(
+            submit(&public, &revise, &fresh_cookie, &proposed)
+                .await?
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let base = basis(&doc, "en");
+        let rebased = [
+            ("lang", "en"),
+            ("base", base.as_str()),
+            ("text", "Updated and corrected text"),
+        ];
+        assert_eq!(
+            submit(&public, &revise, &fresh_cookie, &rebased)
+                .await?
+                .status(),
+            StatusCode::SEE_OTHER
+        );
+        assert_eq!(
+            submit(&public, &format!("{revise}/retract"), &fresh_cookie, &[])
+                .await?
+                .status(),
+            StatusCode::SEE_OTHER
+        );
+        let suggestion: Suggestion =
+            store::object(&store.read()?, "transcript_suggestion", &suggestion_id)?
+                .context("suggestion")?
+                .decode("transcript_suggestion")?;
+        assert_eq!(suggestion.status, "retracted");
+
+        assert_eq!(
+            submit(&public, &path, &fresh_cookie, &rebased)
+                .await?
+                .status(),
+            StatusCode::SEE_OTHER
+        );
+        let review = admin
+            .clone()
+            .oneshot(
+                Request::get("/api/transcript-suggestions")
+                    .header(header::COOKIE, admin_cookie)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let items: Vec<serde_json::Value> =
+            serde_json::from_slice(&to_bytes(review.into_body(), usize::MAX).await?)?;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["published"], false);
+        let pending_id = items[0]["id"].as_str().context("pending suggestion id")?;
+        let accept = || async {
+            Ok::<_, anyhow::Error>(
+                admin
+                    .clone()
+                    .oneshot(
+                        Request::post(format!("/api/transcript-suggestions/{pending_id}/accept"))
+                            .header(header::COOKIE, admin_cookie)
+                            .header("X-Muni-Request", "admin")
+                            .body(Body::empty())?,
+                    )
+                    .await?
+                    .status(),
+            )
+        };
+        assert_eq!(accept().await?, StatusCode::BAD_REQUEST);
+        doc.accessibility
+            .transcription
+            .insert("en".into(), rebased[2].1.into());
+        store.change("admin", "test approval", |_| {
+            Ok((vec![Operation::put("document", &document_id, &doc)?], ()))
+        })?;
+        assert_eq!(accept().await?, StatusCode::NO_CONTENT);
+        let entry: Suggestion = store::object(&store.read()?, "transcript_suggestion", pending_id)?
+            .context("accepted suggestion")?
+            .decode("transcript_suggestion")?;
+        assert_eq!(entry.status, "accepted");
+        Ok(())
+    }
+}

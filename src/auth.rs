@@ -1,6 +1,10 @@
 use std::{
+    collections::{HashMap, hash_map::RandomState},
+    hash::BuildHasher,
+    net::{IpAddr, SocketAddr},
     num::NonZeroU32,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -24,7 +28,38 @@ const ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 #[derive(Clone)]
 pub struct Auth {
     key: hmac::Key,
+    logins: Arc<Mutex<Logins>>,
     pub secure: bool,
+}
+
+// Budget expensive password checks across all workers, including attempts with
+// unknown usernames. A guessed username must never lock out its real owner.
+#[derive(Default)]
+struct Logins {
+    hasher: RandomState,
+    sources: HashMap<u64, Instant>,
+    site: Option<Instant>,
+}
+
+impl Logins {
+    fn admit(&mut self, now: Instant, address: IpAddr) -> bool {
+        // Allow five quick retries, then one per ten seconds per IPv4 or IPv6 /64.
+        // Across sources allow ten immediately and two per second thereafter.
+        // Prune before lookup. Only admitted requests can allocate a new entry.
+        self.sources.retain(|_, end| *end > now);
+        let source = match address.to_canonical() {
+            IpAddr::V4(v4) => self.hasher.hash_one(v4),
+            IpAddr::V6(v6) => self.hasher.hash_one(&v6.octets()[..8]),
+        };
+        let next = self.sources.get(&source).copied().unwrap_or(now) + Duration::from_secs(10);
+        let site = self.site.unwrap_or(now).max(now) + Duration::from_millis(500);
+        if next > now + Duration::from_secs(50) || site > now + Duration::from_secs(5) {
+            return false;
+        }
+        self.sources.insert(source, next);
+        self.site = Some(site);
+        true
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -32,6 +67,25 @@ pub struct Session {
     pub user: String,
     expires: u64,
     password_version: String,
+}
+
+#[test]
+fn login_budgets_refill_and_ignore_rejected_sources() {
+    let now = Instant::now();
+    let mut budget = Logins::default();
+    for suffix in 1..=5 {
+        assert!(budget.admit(now, format!("2001:db8::{suffix}").parse().unwrap()));
+    }
+    let first = "2001:db8::1".parse().unwrap();
+    assert!(!budget.admit(now, first));
+    for suffix in 1..=5 {
+        assert!(budget.admit(now, format!("192.0.2.{suffix}").parse().unwrap()));
+    }
+    assert!(!budget.admit(now, "192.0.2.6".parse().unwrap()));
+    assert_eq!(budget.sources.len(), 6);
+    assert!(!budget.admit(now + Duration::from_secs(9), first));
+    assert!(budget.admit(now + Duration::from_secs(10), first));
+    assert_eq!(budget.sources.len(), 1);
 }
 
 impl Auth {
@@ -76,8 +130,38 @@ impl Auth {
         };
         Ok(Self {
             key: hmac::Key::new(hmac::HMAC_SHA256, &bytes),
+            logins: Default::default(),
             secure,
         })
+    }
+
+    pub fn admit_login(&self, request: &axum::extract::Request) -> crate::Web<()> {
+        use axum::extract::ConnectInfo;
+        let peer = request
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|info| info.0.ip().to_canonical())
+            .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+        // Only a local reverse proxy can supply this header. nginx overwrites
+        // it with its socket peer, ignoring any value provided by the browser.
+        let source = if peer.is_loopback() {
+            request
+                .headers()
+                .get("x-real-ip")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(peer)
+        } else {
+            peer
+        };
+        let mut logins = self.logins.lock().unwrap_or_else(|err| err.into_inner());
+        if !logins.admit(Instant::now(), source) {
+            return Err(crate::Error(
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                "Too many sign-in attempts. Wait ten seconds and try again.".into(),
+            ));
+        }
+        Ok(())
     }
 
     pub fn login(&self, store: &Store, user: &str, password: &str) -> Result<String> {

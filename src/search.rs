@@ -1,6 +1,11 @@
 use serde_json::Value;
 use std::borrow::Cow;
-use std::{collections::HashMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -18,46 +23,86 @@ use crate::{
 
 #[derive(Clone, Default)]
 pub struct SearchIndex {
-    engine: Option<Arc<Bge>>,
+    engine: Arc<OnceLock<Option<Bge>>>,
 }
 
 pub struct Hit {
     pub title: String,
     pub url: String,
     pub snippet: String,
+    pub metadata: Option<Metadata>,
+}
+
+// Resolved from the same published snapshot as the result URL. Keep the
+// event's civil date separate from an optional UTC publication timestamp.
+pub struct Metadata {
+    pub kind: &'static str,
+    pub source: String,
+    pub date: String,
+    pub time: Option<String>,
+    pub published: Option<String>,
+}
+
+struct Destination {
+    url: String,
+    metadata: Option<Metadata>,
 }
 
 impl SearchIndex {
+    #[cfg(test)]
     pub fn with_model(path: &Path) -> Result<Self> {
         Ok(Self {
-            engine: Some(Arc::new(Bge::load(path)?)),
+            engine: Arc::new(OnceLock::from(Some(Bge::load(path)?))),
         })
     }
 
-    pub fn load() -> Result<Self> {
-        if let Some(path) = std::env::var_os("MUNI_SEARCH_MODEL") {
-            return Self::with_model(Path::new(&path));
-        }
-        let path = Path::new(embedding::DEFAULT_PATH);
-        if path.is_dir() && path.join("model.safetensors").is_file() {
-            Self::with_model(path)
-        } else {
-            tracing::info!(
-                "BGE model files are missing. Run make search-model to enable semantic search."
-            );
-            Ok(Self::default())
+    fn engine(&self) -> Option<&Bge> {
+        self.engine.get().and_then(Option::as_ref)
+    }
+
+    pub fn stop(&self) {
+        // Seal an unfinished load so it cannot start indexing during shutdown.
+        if let Some(engine) = self.engine.get_or_init(|| None) {
+            engine.stop();
         }
     }
 
-    pub fn start(&self, store: Store) {
-        if self.engine.is_none() {
-            return;
-        }
+    pub fn start(&self, store: Store) -> Result<()> {
+        // Keep model I/O and verification off the listener startup path. A
+        // blocked filesystem read must not hold Tokio open during shutdown.
+        let (send, loaded) = tokio::sync::oneshot::channel();
+        std::thread::Builder::new().name("search-model".into()).spawn(move || {
+            let configured = std::env::var_os("MUNI_SEARCH_MODEL");
+            let path = configured.as_deref().map(Path::new).unwrap_or(Path::new(embedding::DEFAULT_PATH));
+            if configured.is_none() && !path.join("model.safetensors").is_file() {
+                tracing::info!("BGE model files are missing. Run make search-model to enable semantic search.");
+                return;
+            }
+            tracing::info!("Loading semantic search model in the background");
+            let _ = send.send(Bge::load(path));
+        })?;
         let index = self.clone();
         tokio::spawn(async move {
-            loop {
+            let Ok(result) = loaded.await else { return };
+            let engine = match result {
+                Ok(engine) => engine,
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        "Semantic search unavailable. Keyword search remains active"
+                    );
+                    return;
+                }
+            };
+            if index.engine.set(Some(engine)).is_err() {
+                return;
+            }
+            let Some(engine) = index.engine() else { return };
+            tracing::info!("Semantic search ready");
+            while !engine.stopping() {
                 let (index, store) = (index.clone(), store.clone());
                 match crate::block(move || index.index_next(&store)).await {
+                    _ if engine.stopping() => break,
                     Ok(true) => (),
                     Ok(false) => tokio::time::sleep(Duration::from_millis(750)).await,
                     Err(error) => {
@@ -67,12 +112,16 @@ impl SearchIndex {
                 }
             }
         });
+        Ok(())
     }
 
     pub fn index_next(&self, store: &Store) -> Result<bool> {
-        let Some(engine) = &self.engine else {
+        let Some(engine) = self.engine() else {
             return Ok(false);
         };
+        if engine.stopping() {
+            return Ok(false);
+        }
         reconcile(store)?;
         let candidate: Option<(String, String, String)> = store
             .read()?
@@ -88,6 +137,8 @@ impl SearchIndex {
         let Some((fingerprint, title, body)) = candidate else {
             return Ok(false);
         };
+        // Only complete documents reach SQLite. An interrupted fingerprint
+        // stays eligible for indexing on the next start.
         let vectors = engine.passages(&title, &body)?;
         let mut bytes = Vec::new();
         if let Some(vector) = vectors.first() {
@@ -146,7 +197,7 @@ impl SearchIndex {
             return search_snapshot(&tx, store, language, scope, &lexical_words, &[]);
         }
 
-        let query_vectors = match &self.engine {
+        let query_vectors = match self.engine() {
             Some(engine) => engine.query(query)?,
             None => Vec::new(),
         };
@@ -232,7 +283,7 @@ fn search_snapshot(
             let kind: &str = row.get_ref(0)?.as_str()?;
             let id: &str = row.get_ref(1)?.as_str()?;
             let scoped_url = if scope.is_some() && kind != "ordinance_item" {
-                let Some(url) = resolve(conn, &site, &widgets, kind, id, scope)? else {
+                let Some(url) = resolve(conn, &site, &widgets, kind, id, scope, language)? else {
                     continue;
                 };
                 Some(url)
@@ -252,10 +303,11 @@ fn search_snapshot(
             if lexical == 0.0 && semantic < 0.54 {
                 continue;
             }
-            let (title, url) = if kind == "ordinance_item" {
+            let (title, url, metadata) = if kind == "ordinance_item" {
                 let Some(object) = store::object(conn, kind, id)? else {
                     continue;
                 };
+                let revision = object.revision;
                 let item: OrdinanceItem = object.decode(kind)?;
                 let Some(widget) = ordinance_widget(&widgets, &item, scope) else {
                     continue;
@@ -277,12 +329,27 @@ fn search_snapshot(
                 } else {
                     format!("{section}. {title}")
                 };
-                (heading, format!("/ordinances/{id}"))
+                (
+                    heading,
+                    format!("/ordinances/{id}"),
+                    Some(Metadata {
+                        kind: "Ordinance",
+                        source: search_text(
+                            &site.pages[widgets[widget.id.as_str()].0].title,
+                            language,
+                        )
+                        .into(),
+                        date: String::new(),
+                        time: None,
+                        published: publication_date(conn, kind, id, revision, "")?,
+                    }),
+                )
             } else {
                 let url = match scoped_url {
                     Some(url) => url,
                     None => {
-                        let Some(url) = resolve(conn, &site, &widgets, kind, id, None)? else {
+                        let Some(url) = resolve(conn, &site, &widgets, kind, id, None, language)?
+                        else {
                             continue;
                         };
                         url
@@ -298,7 +365,22 @@ fn search_snapshot(
                 } else {
                     title.to_owned()
                 };
-                (title, url)
+                (title, url.url, url.metadata)
+            };
+            let text = match kind {
+                // Skip the civil date and calendar name repeated beside the title.
+                "record" => body.split_once('\n').map_or("", |(_, fields)| fields),
+                // Prefer accessible descriptions and transcriptions to filenames.
+                "document" => {
+                    let skip =
+                        1 + usize::from(metadata.as_ref().is_some_and(|m| !m.date.is_empty()));
+                    let content = body.splitn(skip + 1, '\n').nth(skip).unwrap_or(body);
+                    content
+                        .strip_prefix(&title)
+                        .and_then(|rest| rest.strip_prefix('\n'))
+                        .unwrap_or(content)
+                }
+                _ => body,
             };
             let score = lexical + (semantic - 0.48).max(0.0) * 5.0;
             scored.push((
@@ -306,7 +388,8 @@ fn search_snapshot(
                 Hit {
                     title,
                     url,
-                    snippet: excerpt(body, lexical_words),
+                    metadata,
+                    snippet: excerpt(text, &word_cache),
                 },
             ));
         }
@@ -314,6 +397,13 @@ fn search_snapshot(
     scored.sort_by(|(a, a_hit), (b, b_hit)| {
         b.total_cmp(a)
             .then_with(|| a_hit.title.cmp(&b_hit.title))
+            .then_with(|| {
+                b_hit
+                    .metadata
+                    .as_ref()
+                    .map(|m| (&m.date, &m.time))
+                    .cmp(&a_hit.metadata.as_ref().map(|m| (&m.date, &m.time)))
+            })
             .then_with(|| a_hit.url.cmp(&b_hit.url))
     });
     Ok(scored.into_iter().map(|(_, hit)| hit).collect())
@@ -325,6 +415,9 @@ fn widget_owners(site: &Site) -> WidgetOwners<'_> {
     let mut owners = HashMap::new();
     for (page, data) in &site.pages {
         for widget in data.rows.iter().flatten() {
+            for source in &widget.calendar_sources {
+                owners.insert(source.as_str(), (page.as_str(), widget));
+            }
             if widget.placement_id() == widget.id {
                 owners.insert(widget.id.as_str(), (page.as_str(), widget));
             } else {
@@ -367,6 +460,25 @@ fn fields(widget: &Widget) -> Option<&[model::Field]> {
     }
 }
 
+fn publication_date(
+    conn: &Connection,
+    kind: &str,
+    id: &str,
+    revision: i64,
+    date: &str,
+) -> Result<Option<String>> {
+    if !date.is_empty() {
+        return Ok(None);
+    }
+    Ok(conn
+        .query_row(
+            "SELECT published_at FROM public_history WHERE sequence=? AND kind=? AND id=?",
+            params![revision, kind, id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 fn resolve(
     conn: &Connection,
     site: &Site,
@@ -374,8 +486,16 @@ fn resolve(
     kind: &str,
     id: &str,
     scope: Option<&str>,
-) -> Result<Option<String>> {
-    Ok(match kind {
+    lang: &str,
+) -> Result<Option<Destination>> {
+    let mut metadata = None;
+    let local = |text: &Text| {
+        model::localized(text, lang, &site.settings.default_language)
+            .0
+            .trim()
+            .to_owned()
+    };
+    let url = match kind {
         "settings" if id == "site" && scope.is_none() => site
             .settings
             .active_emergency()
@@ -399,29 +519,92 @@ fn resolve(
                 }
             }
             site.path(page)
-                .map(|path| format!("{path}#widget-{}", widget.placement_id()))
+                .map(|path| format!("{path}#{}", widget.fragment()))
         }),
         "document" => {
             let Some(object) = store::object(conn, kind, id)? else {
                 return Ok(None);
             };
+            let revision = object.revision;
             let document: Document = object.decode(kind)?;
-            visible_document(widgets, &document, scope).then(|| format!("/documents/{id}"))
+            if !visible_document(widgets, &document, scope) {
+                return Ok(None);
+            }
+            let viewers = document
+                .viewers
+                .iter()
+                .filter(|id| scope.is_none_or(|s| s == id.as_str()))
+                .filter_map(|id| widgets.get(id.as_str()))
+                .filter(|(_, w)| matches!(w.body, WidgetBody::Documents));
+            let mut names = Vec::new();
+            let mut meetings = false;
+            for (page, w) in viewers {
+                meetings |= w.meeting_materials;
+                let name = local(&w.title);
+                let name = if name.is_empty() {
+                    local(&site.pages[*page].title)
+                } else {
+                    name
+                };
+                if !name.is_empty() && !names.contains(&name) {
+                    names.push(name)
+                }
+            }
+            metadata = Some(Metadata {
+                kind: if meetings {
+                    "Meeting materials"
+                } else {
+                    "Document"
+                },
+                source: names.join(" · "),
+                published: publication_date(conn, kind, id, revision, &document.date)?,
+                date: document.date,
+                time: None,
+            });
+            Some(format!("/documents/{id}"))
         }
         "record" => {
             let Some(object) = store::object(conn, kind, id)? else {
                 return Ok(None);
             };
+            let revision = object.revision;
             let record: Record = object.decode(kind)?;
-            let visible = scope.is_none_or(|scope| scope == record.widget)
-                && widgets
-                    .get(record.widget.as_str())
-                    .and_then(|(_, widget)| fields(widget))
-                    .is_some();
-            visible.then(|| format!("/records/{id}"))
+            let Some((page, viewer)) = widgets.get(record.widget.as_str()).filter(|(_, w)| {
+                fields(w).is_some() && w.record_sources().contains(&record.widget)
+            }) else {
+                return Ok(None);
+            };
+            if scope.is_some_and(|scope| {
+                !widgets.get(scope).is_some_and(|(_, w)| {
+                    fields(w).is_some() && w.record_sources().contains(&record.widget)
+                })
+            }) {
+                return Ok(None);
+            }
+            let calendar = matches!(viewer.body, WidgetBody::Calendar { .. });
+            let source = site
+                .settings
+                .calendars
+                .get(&record.widget)
+                .map(local)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| local(&viewer.title));
+            metadata = Some(Metadata {
+                kind: if calendar { "Calendar event" } else { "Record" },
+                source: if source.is_empty() {
+                    local(&site.pages[*page].title)
+                } else {
+                    source
+                },
+                published: publication_date(conn, kind, id, revision, &record.date)?,
+                date: record.date,
+                time: record.occurred_time,
+            });
+            Some(format!("/records/{id}"))
         }
         _ => None,
-    })
+    };
+    Ok(url.map(|url| Destination { url, metadata }))
 }
 
 fn refresh_entries(conn: &Connection) -> Result<()> {
@@ -535,6 +718,7 @@ fn index_widget(conn: &Connection, widget: &Widget, language: &str) -> Result<()
     let mut body = Vec::new();
     let mut custom = String::new();
     match &widget.body {
+        WidgetBody::Layout { block } => custom = block.plain(language),
         WidgetBody::Content { html, .. } => {
             custom = model::html_text(search_text(html, language));
         }
@@ -580,7 +764,9 @@ fn index_widget(conn: &Connection, widget: &Widget, language: &str) -> Result<()
             body.extend(guide.texts().map(|text| search_text(text, language)));
             link_labels(&guide.actions, language, &mut body);
         }
-        WidgetBody::Notice { text, .. } => body.push(search_text(text, language)),
+        WidgetBody::Traffic { text, .. } | WidgetBody::Notice { text, .. } => {
+            body.push(search_text(text, language))
+        }
         WidgetBody::Form { fields }
         | WidgetBody::Records { fields }
         | WidgetBody::Calendar { fields } => {
@@ -631,6 +817,7 @@ fn index_object(
         let record: Record = model::decode(value, kind)?;
         let Some(fields) = widgets
             .get(record.widget.as_str())
+            .filter(|(_, widget)| widget.record_sources().contains(&record.widget))
             .and_then(|(_, widget)| fields(widget))
         else {
             return Ok(());
@@ -640,6 +827,10 @@ fn index_object(
             let default = &site.settings.default_language;
             let mut has_language = !title.is_empty();
             let mut body = record.occurrence().into_owned();
+            if let Some(name) = site.settings.calendars.get(&record.widget) {
+                body.push(' ');
+                body.push_str(search_text(name, lang));
+            }
             for field in fields {
                 if field.kind == model::FieldType::Link {
                     continue;
@@ -765,6 +956,10 @@ fn word_match(query: &str, term: &str) -> f32 {
         return 1.0;
     }
     let length = query.chars().count();
+    // A search for “plowing” should also find the town plow.
+    if length >= 7 && query.strip_suffix("ing") == Some(term) {
+        return 0.78;
+    }
     if length >= 3 && term.starts_with(query) {
         return 0.78;
     }
@@ -809,22 +1004,45 @@ fn best_similarity(queries: &[Vec<f32>], bytes: &[u8]) -> f32 {
     best
 }
 
-fn excerpt(body: &str, query: &[String]) -> String {
-    let start = body
+fn excerpt(body: &str, matches: &HashMap<String, Vec<f32>>) -> String {
+    // Find the strongest word, even late in a long field. Slice by Unicode
+    // characters only for display. Never truncate the indexed source.
+    let mut best = 0.0_f32;
+    let mut focus = 0;
+    let mut token_start = 0;
+    for token in body.split_inclusive(|c: char| !c.is_alphanumeric() && !c.is_mark_nonspacing()) {
+        let word =
+            token.trim_end_matches(|c: char| !c.is_alphanumeric() && !c.is_mark_nonspacing());
+        if !word.is_empty() {
+            for norm in terms(word) {
+                // Reuse the fuzzy scores from ranking, including typo matches.
+                for &score in matches.get(&norm).into_iter().flatten() {
+                    if score > best {
+                        best = score;
+                        focus = token_start;
+                    }
+                }
+            }
+        }
+        if best == 1.0 {
+            break;
+        }
+        token_start += token.len();
+    }
+    let start = body[..focus].rfind('\n').map_or(0, |i| i + 1);
+    let line = &body[start..];
+    let offset = line[..focus - start]
         .char_indices()
-        .find(|(_, ch)| !ch.is_whitespace())
+        .rev()
+        .nth(59)
         .map_or(0, |(i, _)| i);
-    let relevant = body
-        .split_inclusive('\n')
-        .find(|part| {
-            terms(part)
-                .iter()
-                .any(|word| query.iter().any(|term| word_match(term, word) > 0.0))
-        })
-        .unwrap_or(&body[start..]);
-    // Only presentation of the excerpt is abbreviated. Full text is retained in the index.
-    let mut chars = relevant.trim().chars();
-    let mut snippet: String = chars.by_ref().take(180).collect();
+    let mut chars = line[offset..].trim().chars();
+    let mut snippet = if offset > 0 {
+        "…".to_string()
+    } else {
+        String::new()
+    };
+    snippet.extend(chars.by_ref().take(180));
     if chars.next().is_some() {
         snippet.push('…');
     }

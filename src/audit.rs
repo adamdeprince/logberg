@@ -227,8 +227,16 @@ fn target_id(resource: Resource, id: &str) -> Result<Uuid> {
     }
 }
 
+fn supplemental(conn: &Connection, entry: &store::Event) -> Result<Vec<Action>> {
+    let mut actions = crate::provenance::actions(conn, entry)?;
+    if identity(conn)?.is_some() {
+        crate::traffic::actions(entry, &mut actions)?;
+    }
+    Ok(actions)
+}
+
 pub fn prepare(conn: &Connection, entry: &mut store::Event, signer: Option<&Signer>) -> Result<()> {
-    let editorial = crate::provenance::actions(conn, entry)?;
+    let editorial = supplemental(conn, entry)?;
     if public_changes(&entry.changes).next().is_none() && editorial.is_empty() {
         return Ok(());
     }
@@ -246,7 +254,12 @@ pub fn prepare(conn: &Connection, entry: &mut store::Event, signer: Option<&Sign
     );
     let (mut sequence, mut previous) =
         head(conn)?.context("The audit ledger is missing genesis")?;
-    let employee = if let Some(account) = store::object(conn, "account", &entry.actor)? {
+    let employee = if editorial
+        .iter()
+        .any(|a| matches!(a, Action::DailyTraffic { .. }))
+    {
+        None
+    } else if let Some(account) = store::object(conn, "account", &entry.actor)? {
         let mut value: Account = account.decode("account")?;
         if value.audit_actor.is_none() {
             value.audit_actor = Some(Uuid::new_v4());
@@ -343,9 +356,7 @@ pub fn prepare(conn: &Connection, entry: &mut store::Event, signer: Option<&Sign
 
 pub fn apply(conn: &Connection, entry: &store::Event) -> Result<()> {
     let mut changes = public_changes(&entry.changes).peekable();
-    let mut editorial = crate::provenance::actions(conn, entry)?
-        .into_iter()
-        .peekable();
+    let mut editorial = supplemental(conn, entry)?.into_iter().peekable();
     let known = identity(conn)?;
     let Some(batch) = &entry.audit else {
         ensure!(
@@ -404,7 +415,7 @@ pub fn apply(conn: &Connection, entry: &store::Event) -> Result<()> {
         if let Some(action) = editorial.next() {
             ensure!(
                 event.action == action,
-                "Audit event differs from its editorial mutation"
+                "Audit event differs from its journal entry"
             );
             continue;
         }

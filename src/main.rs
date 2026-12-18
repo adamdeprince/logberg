@@ -8,15 +8,19 @@ mod auth;
 mod blog;
 mod calendar;
 mod citizen;
+mod demo;
 mod design;
+mod dogpelier;
 mod embedding;
 mod emergency;
 mod exports;
+mod gullinkambi;
 mod history;
 mod https;
 mod image_delivery;
 mod jpeg;
 mod jpeg_storage;
+mod layout;
 mod mail;
 mod model;
 mod ocr;
@@ -28,7 +32,9 @@ mod public;
 mod publication;
 mod replication;
 mod search;
+mod sovereignty;
 mod store;
+mod traffic;
 mod validators;
 mod virtual_hosts;
 mod weather;
@@ -66,6 +72,7 @@ use crate::store::Store;
 
 #[derive(Clone)]
 pub struct App {
+    traffic: traffic::Counters,
     store: Store,
     search: search::SearchIndex,
     auth: auth::Auth,
@@ -398,6 +405,21 @@ async fn admin_headers(
             return Error::forbidden("This admin request must come from the admin site")
                 .into_response();
         }
+        // Reject anonymous writes before any JSON or upload extractor reads the body.
+        // Handlers still enforce their individual permissions.
+        match request.uri().path() {
+            "/api/login" => {
+                if let Err(error) = app.auth.admit_login(&request) {
+                    return error.into_response();
+                }
+            }
+            "/api/logout" => {}
+            _ => {
+                if let Err(error) = admin::identity(&app, headers) {
+                    return error.into_response();
+                }
+            }
+        }
     }
     let mut response = next.run(request).await;
     response
@@ -432,10 +454,31 @@ async fn serve_primary(
     next: Next,
 ) -> Web<Response> {
     virtual_hosts::select(&mut app, &request, false)?;
-    if app.store.virtual_host.is_some() {
+    let host = app.traffic.host;
+    // A single-site proxy can pass arbitrary Host aliases. Keep a misplaced
+    // request for the staff origin out of the public site's counters too.
+    let admin_host = host == traffic::Host::Unscoped
+        && request
+            .headers()
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(|name| {
+                let authority = |origin: &str| {
+                    origin.split_once("://").is_some_and(|(_, host)| {
+                        host.trim_end_matches('/').eq_ignore_ascii_case(name)
+                    })
+                };
+                authority(&app.admin_origin) && !authority(&app.public_origin)
+            });
+    let staff = admin_host
+        || (request.headers().contains_key(header::COOKIE)
+            && app.auth.identify(&app.store, request.headers()).is_ok());
+    if host != traffic::Host::Unscoped {
         request.extensions_mut().insert(app);
     }
-    Ok(next.run(request).await)
+    let mut response = next.run(request).await;
+    traffic::scope(&mut response, host, staff);
+    Ok(response)
 }
 
 async fn health(State(app): State<App>) -> Web<Json<serde_json::Value>> {
@@ -473,6 +516,8 @@ struct Cli {
 enum Command {
     /// Start the public site and staff administration.
     Serve,
+    /// Write aggregate public traffic by UTC hour, resource and action as CSV.
+    TrafficReport,
     /// Print the selected database's role and replication position.
     Status,
     /// Point this primary at an HTTPS standby.
@@ -490,6 +535,12 @@ enum Command {
     AuditInit { municipality: uuid::Uuid },
     /// Reset an existing staff account using a new password read from stdin.
     ResetPassword { username: String },
+    /// Create a new Dogpelier demonstration database at --db.
+    InitDogpelier,
+    /// Create a new Gullinkambi demonstration database at --db.
+    InitGullinkambi,
+    /// Import the multilingual Sovereignty website into a new --db file.
+    InitSovereignty,
     /// Generate a private Web Push VAPID key at a new path.
     WebPushKeygen { key: PathBuf },
 }
@@ -511,10 +562,39 @@ async fn main() -> Result<()> {
         );
         return Ok(());
     }
+    if matches!(
+        command,
+        Command::InitDogpelier | Command::InitGullinkambi | Command::InitSovereignty
+    ) {
+        let path = args
+            .db
+            .context("Use --db FILE to choose a new demo database")?;
+        let staff = env_value("MUNI_BOOTSTRAP_USER", "admin");
+        let password = env::var("MUNI_BOOTSTRAP_PASSWORD").ok();
+        let signer = audit::configured_signer()?;
+        let town = if matches!(command, Command::InitSovereignty) {
+            sovereignty::create(&path, &staff, password.as_deref(), signer)?;
+            "Sovereignty"
+        } else if matches!(command, Command::InitGullinkambi) {
+            gullinkambi::create(&path, &staff, password.as_deref(), signer)?;
+            "Gullinkambi"
+        } else {
+            dogpelier::create(&path, &staff, password.as_deref(), signer)?;
+            "Dogpelier"
+        };
+        println!("Created {town} at {}", path.display());
+        return Ok(());
+    }
     let path = args
         .db
         .or_else(|| env::var_os("MUNI_DB").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("data/muni.sqlite3"));
+    if matches!(command, Command::TrafficReport) {
+        return traffic::report(&path, io::stdout().lock());
+    }
+    if matches!(command, Command::Serve) {
+        tracing::info!(database = %path.display(), "Opening site database");
+    }
     let mut store = match command {
         Command::Serve => Store::open(path, &env_value("MUNI_ROLE", "primary"))?,
         Command::AuditInit { .. } => Store::open(path, "primary")?,
@@ -561,7 +641,12 @@ async fn main() -> Result<()> {
             return Ok(());
         }
         Command::Serve => {}
-        Command::AuditKeygen { .. } | Command::WebPushKeygen { .. } => {
+        Command::TrafficReport
+        | Command::AuditKeygen { .. }
+        | Command::InitDogpelier
+        | Command::InitSovereignty
+        | Command::InitGullinkambi
+        | Command::WebPushKeygen { .. } => {
             unreachable!()
         }
     }
@@ -586,13 +671,14 @@ async fn main() -> Result<()> {
             http_origin.as_deref().unwrap_or(&public_origin),
         ],
     )?;
+    tracing::info!("Preparing public site files");
     store.configure_public_files(&public_origin)?;
-    let search = search::SearchIndex::load()?;
-    search.start(store.clone());
+    let search = search::SearchIndex::default();
     let app = App {
+        traffic: traffic::Counters::default(),
         image_cache: image_delivery::Cache::for_database(&store.path)?,
         store: store.clone(),
-        search,
+        search: search.clone(),
         auth: auth::Auth::new(
             env::var("MUNI_SESSION_KEY").ok(),
             admin_origin.starts_with("https://"),
@@ -620,7 +706,33 @@ async fn main() -> Result<()> {
         tokio::spawn(task);
     }
     jpeg_storage::start(app.store.clone())?;
-    serve_sites(app).await
+    let traffic = traffic::Writer::start(app.store.clone(), app.traffic.clone())?;
+    search.start(app.store.clone())?;
+    let result = tokio::select! {
+        result = serve_sites(app) => result,
+        signal = shutdown_signal() => {
+            tracing::info!("Shutting down Sovereignty");
+            signal.context("Listening for shutdown")
+        }
+    };
+    // Tokio waits for already running blocking tasks when the runtime drops.
+    // Stop both the indexer and any in-flight query before that wait begins.
+    search.stop();
+    traffic.stop().await?;
+    result
+}
+
+async fn shutdown_signal() -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! {
+            ctrl = tokio::signal::ctrl_c() => ctrl,
+            _ = term.recv() => Ok(()),
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await
 }
 
 async fn serve_sites(app: App) -> Result<()> {
@@ -670,7 +782,6 @@ async fn serve_sites(app: App) -> Result<()> {
         tokio::select! {
             result = https::serve(addresses, directory.into(), origins, app.store.clone(), public, admin) => result?,
             result = serve_public_http(plain) => result?,
-            _ = tokio::signal::ctrl_c() => {},
         }
     } else {
         ensure!(
@@ -684,9 +795,8 @@ async fn serve_sites(app: App) -> Result<()> {
         tracing::info!(address = ?admin_listener.local_addr()?, "Admin HTTP listening");
         let (public, admin) = routers(app);
         tokio::select! {
-            result = axum::serve(public_listener, public) => result?,
-            result = axum::serve(admin_listener, admin) => result?,
-            _ = tokio::signal::ctrl_c() => {},
+            result = axum::serve(public_listener, public.into_make_service_with_connect_info::<traffic::Reads>()) => result?,
+            result = axum::serve(admin_listener, admin.into_make_service_with_connect_info::<std::net::SocketAddr>()) => result?,
         }
     }
     Ok(())
@@ -713,7 +823,13 @@ fn public_http_origin(canonical: &str, port: u16) -> Result<String> {
 
 async fn serve_public_http(site: Option<(TcpListener, Router)>) -> std::io::Result<()> {
     match site {
-        Some((listener, router)) => axum::serve(listener, router).await,
+        Some((listener, router)) => {
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<traffic::Reads>(),
+            )
+            .await
+        }
         None => std::future::pending().await,
     }
 }
@@ -746,6 +862,10 @@ fn public_router(app: App) -> Router {
             app.clone(),
             validators::serve,
         ))
+        .layer(middleware::from_fn_with_state(
+            app.traffic.clone(),
+            traffic::measure,
+        ))
         .with_state(app)
 }
 
@@ -756,11 +876,16 @@ fn routers(app: App) -> (Router, Router) {
         .merge(ocr::router())
         .merge(common_routes())
         .layer(DefaultBodyLimit::disable())
+        // Preserve Axum's default unauthenticated JSON budget on the login form.
+        .merge(admin::login_router())
         .layer(middleware::from_fn_with_state(app.clone(), admin_headers))
         .layer(middleware::from_fn(security_headers))
         .with_state(app);
     (public, admin)
 }
+
+#[cfg(test)]
+mod tests;
 
 fn required_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
     headers
@@ -769,6 +894,3 @@ fn required_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
         .to_str()
         .context(format!("Invalid {name}"))
 }
-
-#[cfg(test)]
-mod tests;

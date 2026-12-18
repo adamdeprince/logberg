@@ -15,8 +15,12 @@
   },
   "private": true,
   "scripts": {
-    "build": "esbuild assets/admin.src.js --bundle --format=esm '--external:/assets/ocr/*' --outfile=target/ui/admin.js && node scripts/build-browser-ocr.mjs"
+    "build": "esbuild assets/admin.src.js --bundle --format=esm '--external:/assets/ocr/*' --outfile=target/ui/admin.js && node scripts/build-browser-ocr.mjs",
+    "test": "node --test tests/*.mjs"
   },
   "type": "module",
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  },
   "license": "Apache-2.0"
 }

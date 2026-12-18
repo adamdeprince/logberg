@@ -421,10 +421,20 @@ impl Widgets {
                 if let (Some(widget_id), Some(kind)) =
                     (widget["id"].as_str(), widget["type"].as_str())
                 {
-                    self.0
-                        .entry(widget_id.to_owned())
-                        .or_default()
-                        .insert(id.to_owned(), kind.to_owned());
+                    let sources = widget["calendar_sources"]
+                        .as_array()
+                        .filter(|ids| !ids.is_empty());
+                    for source in sources
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .chain(sources.is_none().then_some(widget_id))
+                    {
+                        self.0
+                            .entry(source.to_owned())
+                            .or_default()
+                            .insert(id.to_owned(), kind.to_owned());
+                    }
                 }
             }
         }
@@ -543,6 +553,8 @@ pub fn edits(conn: &Connection, actor: &Access, edits: &[Edit], mode: ChangeAcce
                 || updated.default_language != old_settings.default_language
                 || updated.home != old_settings.home
                 || updated.copyright_notice != old_settings.copyright_notice
+                || updated.calendars != old_settings.calendars
+                || updated.calendar_fields != old_settings.calendar_fields
                 || updated.calendar_time_zone != old_settings.calendar_time_zone
             {
                 required.push(SiteSettings);

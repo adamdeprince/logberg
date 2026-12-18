@@ -11,6 +11,7 @@ use lepton_jpeg::{
     SingleThreadPool, catch_unwind_result, decode_lepton, encode_lepton,
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
 
 use crate::store::{self, Store};
 
@@ -85,6 +86,7 @@ pub(crate) fn decode(input: &mut impl BufRead, output: impl Write) -> Result<()>
 struct Compare<R> {
     original: R,
     different: bool,
+    legacy: Option<Sha256>,
 }
 
 impl<R: BufRead> Write for Compare<R> {
@@ -101,6 +103,9 @@ impl<R: BufRead> Write for Compare<R> {
                 ));
             }
             self.original.consume(count);
+            if let Some(hash) = &mut self.legacy {
+                hash.update(&bytes[..count]);
+            }
             bytes = &bytes[count..];
         }
         Ok(len)
@@ -182,8 +187,13 @@ pub(crate) fn compress(store: &Store, digest: &str) -> Result<()> {
     let mut comparison = Compare {
         original,
         different: false,
+        // Legacy image IDs are hex-encoded SHA-256, including on older replicas.
+        legacy: (digest.len() == 64).then(Sha256::new),
     };
-    let result = decode(&mut BufReader::new(&mut encoded), &mut comparison);
+    // Verify the bytes the decoder actually emits against the upload's immutable ID.
+    let mut writer = muni_audit_protocol::HashWriter::new(&mut comparison);
+    let result = decode(&mut BufReader::new(&mut encoded), &mut writer);
+    let (_, fingerprint) = writer.finish();
     if comparison.different {
         tracing::warn!(%digest, "Keep original JPEG after Lepton byte mismatch");
         return reject(store, digest);
@@ -199,6 +209,14 @@ pub(crate) fn compress(store: &Store, digest: &str) -> Result<()> {
     }
     if !comparison.original.fill_buf()?.is_empty() {
         tracing::warn!(%digest, "Keep original JPEG after a short Lepton round trip");
+        return reject(store, digest);
+    }
+    let restored_digest = match comparison.legacy {
+        Some(hash) => hex::encode(hash.finalize()),
+        None => hex::encode(fingerprint.digest),
+    };
+    if restored_digest != digest {
+        tracing::warn!(%digest, "Keep original JPEG after Lepton digest mismatch");
         return reject(store, digest);
     }
     replace(store, digest, original_size, &mut encoded)
@@ -231,4 +249,42 @@ fn replace(store: &Store, digest: &str, size: u64, encoded: &mut File) -> Result
     }
     tx.commit()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lepton_requires_an_exact_round_trip_and_matching_asset_id() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let store = Store::open(directory.path().join("hash-check.sqlite3"), "primary")?;
+        let mut bytes = Vec::new();
+        crate::jpeg::resize(
+            &mut &include_bytes!("../demos/dogpelier-town-hall.jpg")[..],
+            &mut bytes,
+            160,
+        )?;
+        let mut file = tempfile::tempfile()?;
+        file.write_all(&bytes)?;
+        let legacy = hex::encode(Sha256::digest(&bytes));
+        let current = hex::encode(muni_audit_protocol::hash_reader(&mut bytes.as_slice())?.1);
+        for valid in [legacy, current] {
+            // A valid JPEG stored under the wrong digest still passes byte comparison.
+            for (digest, expected) in [("0".repeat(valid.len()), "raw"), (valid, "lepton")] {
+                store::write_asset(&*store.lock()?, &digest, "image/jpeg", &mut file)?;
+                compress(&store, &digest)?;
+                let state: String = store.read()?.query_row(
+                    "SELECT jpeg_storage FROM assets WHERE digest=?1",
+                    [&digest],
+                    |row| row.get(0),
+                )?;
+                assert_eq!(state, expected);
+                let mut restored = Vec::new();
+                store.copy_asset(&digest, &mut restored)?;
+                assert_eq!(restored, bytes);
+            }
+        }
+        Ok(())
+    }
 }

@@ -590,3 +590,64 @@ pub async fn collect<T: AsyncRead + AsyncWrite + Unpin>(
         }
     }
 }
+
+/// Rebuild the public daily CSV from a verified chain without site payloads.
+pub fn traffic_report(log: &Log, output: &mut impl std::io::Write) -> Result<()> {
+    traffic_report_for(log, output, muni_audit_protocol::traffic::Host::Unscoped)
+}
+
+pub fn traffic_report_for(
+    log: &Log,
+    output: &mut impl std::io::Write,
+    scope: muni_audit_protocol::traffic::Host,
+) -> Result<()> {
+    use muni_audit_protocol::{Action, traffic};
+    let head = log.verify()?;
+    writeln!(output, "date_utc,uuid,action,count")?;
+    let Some((end, _)) = head else { return Ok(()) };
+    let mut keys = Vec::new();
+    let mut pending = None;
+    let mut data = Vec::new();
+    for sequence in 0..=end {
+        let (bytes, _) = log.event(sequence)?.context("Missing audit event")?;
+        let Action::DailyTraffic {
+            day,
+            part,
+            last,
+            data: chunk,
+        } = Event::parse(&bytes)?.action
+        else {
+            ensure!(pending.is_none(), "Interrupted traffic report");
+            continue;
+        };
+        ensure!(
+            pending.unwrap_or((day, 0)) == (day, part),
+            "Traffic fragment out of order"
+        );
+        data.try_reserve(chunk.len())?;
+        data.extend(chunk);
+        if !last {
+            pending = Some((day, part.checked_add(1).context("Traffic part overflow")?));
+            continue;
+        }
+        ensure!(
+            log.checkpoint(sequence)?.is_some(),
+            "Missing traffic signature"
+        );
+        pending = None;
+        let date = chrono::NaiveDate::from_epoch_days(day.try_into()?).context("Invalid date")?;
+        let values = traffic::decode_scoped(&data, keys.len(), |_, host, id, action| {
+            keys.try_reserve(1)?;
+            keys.push((host, id, action));
+            Ok(())
+        })?;
+        for ((host, id, action), n) in keys.iter().zip(values) {
+            if n > 0 && *host == scope {
+                writeln!(output, "{date},{id},{action},{n}")?;
+            }
+        }
+        data.clear();
+    }
+    ensure!(pending.is_none(), "Incomplete traffic report");
+    Ok(())
+}

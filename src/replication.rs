@@ -264,6 +264,10 @@ async fn sync(state: &Replication) -> Result<()> {
         remote.role == "spare" && remote.term <= term && remote.checkpoint <= local.checkpoint,
         "Peer is not a compatible spare"
     );
+    ensure!(
+        remote.schema >= local.schema,
+        "Upgrade the spare before replicating newer site data"
+    );
     let peer_can_read =
         |protocol| remote.protocol == protocol || remote.readable_protocols.contains(&protocol);
     ensure!(
@@ -355,4 +359,156 @@ async fn sync(state: &Replication) -> Result<()> {
         remote.checkpoint = ack;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{path::Path, process::Command};
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_rustls::TlsConnector;
+
+    use super::*;
+
+    fn openssl(path: &Path, args: &[&str]) -> Result<()> {
+        let output = Command::new("openssl")
+            .current_dir(path)
+            .args(args)
+            .output()?;
+        ensure!(
+            output.status.success(),
+            "openssl: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn tls_requires_an_allowed_peer_certificate() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        openssl(
+            path,
+            &[
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "1",
+                "-subj",
+                "/CN=Muni ephemeral test CA",
+                "-keyout",
+                "ca.key",
+                "-out",
+                "ca.pem",
+            ],
+        )?;
+        for node in ["server", "replica"] {
+            openssl(
+                path,
+                &[
+                    "req",
+                    "-new",
+                    "-newkey",
+                    "rsa:2048",
+                    "-nodes",
+                    "-subj",
+                    &format!("/CN={node}"),
+                    "-keyout",
+                    &format!("{node}.key"),
+                    "-out",
+                    &format!("{node}.csr"),
+                ],
+            )?;
+            std::fs::write(
+                path.join("extensions"),
+                format!("subjectAltName=DNS:{node}\nextendedKeyUsage=serverAuth,clientAuth\n"),
+            )?;
+            openssl(
+                path,
+                &[
+                    "x509",
+                    "-req",
+                    "-days",
+                    "1",
+                    "-in",
+                    &format!("{node}.csr"),
+                    "-CA",
+                    "ca.pem",
+                    "-CAkey",
+                    "ca.key",
+                    "-CAcreateserial",
+                    "-extfile",
+                    "extensions",
+                    "-out",
+                    &format!("{node}.pem"),
+                ],
+            )?;
+        }
+        let read_certs = |name: &str| certificate(path.join(name).to_str().unwrap());
+        let read_key = |name: &str| key(path.join(name).to_str().unwrap());
+        let mut roots = RootCertStore::empty();
+        roots.add(read_certs("ca.pem")?.remove(0))?;
+        let verifier =
+            WebPkiClientVerifier::builder_with_provider(Arc::new(roots.clone()), https::provider())
+                .build()?;
+        let server_chain = read_certs("server.pem")?;
+        let server_key = read_key("server.key")?;
+        let acceptor = HybridAcceptor::new(|provider| {
+            Ok(ServerConfig::builder_with_provider(provider)
+                .with_protocol_versions(&[&rustls::version::TLS13])?
+                .with_client_cert_verifier(verifier.clone())
+                .with_single_cert(server_chain.clone(), server_key.clone_key())?)
+        })?;
+        let trusted = read_certs("replica.pem")?;
+        let fingerprint = hex::encode(Sha256::digest(trusted[0].as_ref()));
+        let permitted = Arc::new(BTreeSet::from([fingerprint]));
+        let routes = Router::new().route("/replication/test", get(|| async { "accepted" }));
+        let trials = [
+            (Some(("replica.pem", "replica.key")), true),
+            (Some(("server.pem", "server.key")), false),
+            (None, false),
+        ];
+        for (identity, accepted) in trials {
+            let client = ClientConfig::builder_with_provider(https::provider())
+                .with_protocol_versions(&[&rustls::version::TLS13])?
+                .with_root_certificates(roots.clone());
+            let client = match identity {
+                Some((cert, key)) => {
+                    client.with_client_auth_cert(read_certs(cert)?, read_key(key)?)?
+                }
+                None => client.with_no_client_auth(),
+            };
+            // The bounded transport provides flow control. HTTP data can span any number of writes.
+            let (socket, user) = tokio::io::duplex(8192);
+            let server = tokio::spawn(serve_authenticated(
+                socket,
+                acceptor.clone(),
+                permitted.clone(),
+                routes.clone(),
+            ));
+            let response = tokio::time::timeout(Duration::from_secs(5), async move {
+                let mut tls = TlsConnector::from(Arc::new(client))
+                    .connect(rustls::pki_types::ServerName::try_from("server")?, user)
+                    .await?;
+                tls.write_all(
+                    b"GET /replication/test HTTP/1.1\r\nHost: server\r\nConnection: close\r\n\r\n",
+                )
+                .await?;
+                let mut response = String::new();
+                tls.read_to_string(&mut response).await?;
+                Ok::<_, anyhow::Error>(response)
+            })
+            .await?;
+            if accepted {
+                assert!(response?.contains("accepted"));
+            } else {
+                assert!(!response.is_ok_and(|value| value.contains("accepted")));
+            }
+            server.await?;
+        }
+        Ok(())
+    }
 }

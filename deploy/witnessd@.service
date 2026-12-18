@@ -1,0 +1,21 @@
+[Unit]
+Description=Municipal publication witness (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/muni-witness/%i.env
+DynamicUser=yes
+StateDirectory=muni-witness-%i
+UMask=0077
+ExecStart=/usr/local/bin/witnessd ${WITNESS_URL} /var/lib/muni-witness-%i/history.sqlite3 ${MUNICIPALITY_ID} ${CHAIN_ID} ${KEY_FINGERPRINT} $WITNESS_OPTIONS
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

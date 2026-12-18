@@ -415,3 +415,31 @@ impl Write for CacheWriter<'_> {
         self.output.flush()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn evicts_least_recently_used_variants_and_keeps_other_files() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let cache = Cache::new(temp.path().to_owned(), 16, 0);
+        for (name, age) in [
+            ("screen-v1-old", 20),
+            ("screen-v1-recent", 1),
+            ("original", 30),
+        ] {
+            let path = temp.path().join(name);
+            fs::write(&path, b"12345678")?;
+            File::open(&path)?.set_times(
+                FileTimes::new().set_modified(SystemTime::now() - Duration::from_secs(age)),
+            )?;
+        }
+        assert!(cache.make_room(8)?);
+        assert!(!temp.path().join("screen-v1-old").exists());
+        assert!(temp.path().join("screen-v1-recent").exists());
+        assert!(temp.path().join("original").exists());
+        Ok(())
+    }
+}

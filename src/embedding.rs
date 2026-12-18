@@ -1,4 +1,8 @@
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use anyhow::{Context, Result, ensure};
 use safetensors::{Dtype, SafeTensors};
@@ -18,6 +22,7 @@ pub const DEFAULT_PATH: &str = "data/models/bge-small-en-v1.5";
 const QUERY_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
 
 pub struct Bge {
+    stopping: AtomicBool,
     vocab: HashMap<String, usize>,
     words: Vec<f32>,
     positions: Vec<f32>,
@@ -93,6 +98,7 @@ impl Bge {
             });
         }
         Ok(Self {
+            stopping: AtomicBool::new(false),
             words: tensor(&weights, "embeddings.word_embeddings.weight", &[30522, DIM])?,
             positions: tensor(
                 &weights,
@@ -110,6 +116,19 @@ impl Bge {
         })
     }
 
+    pub fn stop(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+    }
+
+    pub fn stopping(&self) -> bool {
+        self.stopping.load(Ordering::Relaxed)
+    }
+
+    fn check_running(&self) -> Result<()> {
+        ensure!(!self.stopping(), "Search stopped during shutdown");
+        Ok(())
+    }
+
     // Search stores each passage independently so every part of a long document remains searchable.
     pub fn passages(&self, title: &str, body: &str) -> Result<Vec<Vec<f32>>> {
         let text = if body.trim().is_empty() {
@@ -125,9 +144,9 @@ impl Bge {
     }
 
     fn embed(&self, text: &str, query: bool) -> Result<Vec<Vec<f32>>> {
-        let tokens = self.tokenize(text);
+        let tokens = self.tokenize(text)?;
         let prefix = if query {
-            self.tokenize(QUERY_PREFIX)
+            self.tokenize(QUERY_PREFIX)?
         } else {
             Vec::new()
         };
@@ -150,7 +169,7 @@ impl Bge {
         Ok(result)
     }
 
-    fn tokenize(&self, text: &str) -> Vec<usize> {
+    fn tokenize(&self, text: &str) -> Result<Vec<usize>> {
         let mut words = Vec::new();
         let mut word = String::new();
         let flush = |word: &mut String, words: &mut Vec<usize>| {
@@ -160,6 +179,7 @@ impl Bge {
             }
         };
         for character in text.nfd().flat_map(char::to_lowercase) {
+            self.check_running()?;
             if character.is_whitespace() {
                 flush(&mut word, &mut words);
             } else if character.is_mark_nonspacing()
@@ -180,7 +200,7 @@ impl Bge {
             }
         }
         flush(&mut word, &mut words);
-        words
+        Ok(words)
     }
 
     fn wordpiece(&self, word: &str, output: &mut Vec<usize>) {
@@ -231,19 +251,25 @@ impl Bge {
             }
         }
         self.embedding_norm.apply(&mut matrix);
+        // Check between expensive operations even within a single long passage.
+        let project = |linear: &Linear, input: &[f32]| {
+            self.check_running()?;
+            linear.apply(input, sequence)
+        };
         for layer in &self.layers {
-            let q = layer.query.apply(&matrix, sequence)?;
-            let k = layer.key.apply(&matrix, sequence)?;
-            let v = layer.value.apply(&matrix, sequence)?;
+            let q = project(&layer.query, &matrix)?;
+            let k = project(&layer.key, &matrix)?;
+            let v = project(&layer.value, &matrix)?;
+            self.check_running()?;
             let attended = attention(&q, &k, &v, sequence)?;
-            let mut next = layer.attention.apply(&attended, sequence)?;
+            let mut next = project(&layer.attention, &attended)?;
             add(&mut next, &matrix);
             layer.attention_norm.apply(&mut next);
-            let mut wide = layer.intermediate.apply(&next, sequence)?;
+            let mut wide = project(&layer.intermediate, &next)?;
             for value in &mut wide {
                 *value *= 0.5 * (1.0 + libm::erff(*value * std::f32::consts::FRAC_1_SQRT_2));
             }
-            matrix = layer.output.apply(&wide, sequence)?;
+            matrix = project(&layer.output, &wide)?;
             add(&mut matrix, &next);
             layer.output_norm.apply(&mut matrix);
         }

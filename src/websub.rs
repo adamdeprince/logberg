@@ -275,7 +275,7 @@ fn publications(
             }
             "record" => {
                 let item: Record = serde_json::from_str(raw)?;
-                let Some(widget) = entries.site.widget(&item.widget) else {
+                let Some(widget) = entries.site.record_viewer(&item.widget) else {
                     continue;
                 };
                 if feed == Feed::Meetings && !matches!(widget.body, WidgetBody::Calendar { .. }) {
@@ -468,4 +468,97 @@ async fn publish(app: &App, hub: &Url, job: Ping) -> Result<()> {
     );
     let store = app.store.clone();
     block(move || store::set(&*store.lock()?, &job.key, job.version)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn websub_tracks_public_topics_and_does_not_ping_working_drafts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let store = store::Store::open(dir.path().join("websub.sqlite3"), "primary")?;
+        workflow::bootstrap(&store, "admin", Some("test-muni-passphrase"))?;
+        let mut app = crate::tests::app(store.clone())?;
+        let hub = Url::parse("https://hub.example.test/")?;
+        app.websub_hub = Some(hub.clone());
+        let (public, _) = crate::routers(app.clone());
+        let get_feed = |path| {
+            let public = public.clone();
+            async move {
+                let response = public
+                    .oneshot(Request::get(path).body(Body::empty())?)
+                    .await?;
+                assert_eq!(response.status(), axum::http::StatusCode::OK);
+                assert!(
+                    response.headers()[header::LINK]
+                        .to_str()?
+                        .contains("https://hub.example.test/")
+                );
+                let bytes = to_bytes(response.into_body(), usize::MAX).await?;
+                Ok::<_, anyhow::Error>(String::from_utf8(bytes.to_vec())?)
+            }
+        };
+        let initial = pending(&app, &hub)?;
+        assert_eq!(initial.len(), TOPICS.len());
+        {
+            let conn = store.lock()?;
+            for job in initial {
+                assert!(
+                    job.topic.starts_with("https://example.test/")
+                        && job.topic.ends_with("?lang=en")
+                );
+                store::set(&conn, &job.key, job.version)?;
+            }
+        }
+        let draft = workflow::new_draft(&store, "admin", "Working changes".into())?;
+        assert!(pending(&app, &hub)?.is_empty());
+        let settings = workflow::settings(&store.read()?)?;
+        let new_page = model::id();
+        workflow::save(
+            &store,
+            "admin",
+            &draft,
+            vec![workflow::Proposed {
+                kind: "page".into(),
+                target: new_page,
+                value: Some(serde_json::json!({
+                    "slug":"new", "title":{"en":"Published page"},
+                    "rows":[[{
+                        "id":model::id(), "type":"notice", "title":{"en":"Street sweeping"},
+                        "text":{"en":"Move cars by nine."}, "starts":"", "ends":""
+                    }]]
+                })),
+                observed_revision: None,
+            }],
+            workflow::draft(&store.read()?, &draft)?.revision,
+        )?;
+        assert_eq!(settings.home, workflow::settings(&store.read()?)?.home);
+        assert!(pending(&app, &hub)?.is_empty());
+        assert!(!get_feed("/news.atom").await?.contains("Street sweeping"));
+        workflow::action(&store, "admin", &draft, "submit")?;
+        workflow::action(&store, "admin", &draft, "approve")?;
+        let jobs = pending(&app, &hub)?;
+        assert_eq!(jobs.len(), TOPICS.len() - 1);
+        assert!(jobs.iter().all(|job| !job.topic.contains("/alerts.atom")));
+        let news = get_feed("/news.atom").await?;
+        let news = roxmltree::Document::parse(&news)?;
+        assert!(
+            news.descendants().any(|node| {
+                node.has_tag_name("title") && node.text() == Some("Street sweeping")
+            })
+        );
+        assert!(
+            get_feed("/publications.atom")
+                .await?
+                .contains("Published page")
+        );
+        assert!(get_feed("/changes.atom").await?.contains("/trust?before="));
+        Ok(())
+    }
 }

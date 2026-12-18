@@ -126,14 +126,12 @@ async fn respond(app: App, selection: Selection, query: Search) -> Web<Response>
     if !all && selected.is_none() {
         return Err(Error::missing("Calendar not found"));
     }
-    let ids: Vec<_> = if all {
-        calendars
-            .into_iter()
-            .map(|widget| widget.id.clone())
-            .collect()
-    } else {
-        selected.iter().map(|widget| widget.id.clone()).collect()
-    };
+    let ids: std::collections::BTreeSet<_> = calendars
+        .into_iter()
+        .filter(|widget| selected.is_none_or(|view| view.id == widget.id))
+        .flat_map(Widget::record_sources)
+        .cloned()
+        .collect();
     let lang = site.lang(query.lang.as_deref()).to_owned();
     let title = selected
         .map(|widget| model::localized(&widget.title, &lang, &site.settings.default_language).0)
@@ -156,12 +154,15 @@ async fn respond(app: App, selection: Selection, query: Search) -> Web<Response>
         line(output, "REFRESH-INTERVAL;VALUE=DURATION:PT3H")?;
         text_line(output, "NAME", &title)?;
         text_line(output, "X-WR-CALNAME", &title)?;
-        for id in ids {
-            let widget = site
-                .widget(&id)
-                .context("Missing calendar in read snapshot")?;
-            write_events(output, &conn, widget, &site, &lang, &origin, zone.as_ref())?;
-        }
+        write_events(
+            output,
+            &conn,
+            &serde_json::to_string(&ids)?,
+            &site,
+            &lang,
+            &origin,
+            zone.as_ref(),
+        )?;
         line(output, "END:VCALENDAR")?;
         Ok(())
     })
@@ -176,24 +177,21 @@ async fn respond(app: App, selection: Selection, query: Search) -> Web<Response>
 fn write_events(
     output: &mut dyn Write,
     conn: &Connection,
-    widget: &Widget,
+    sources: &str,
     site: &Site,
     lang: &str,
     origin: &url::Url,
     zone: Option<&TimeZone>,
 ) -> Result<()> {
-    let WidgetBody::Calendar { fields } = &widget.body else {
-        anyhow::bail!("Expected a calendar");
-    };
     let default = &site.settings.default_language;
 
     let mut stmt = conn.prepare(
         "SELECT r.id, r.value, r.revision, json_extract(e.event,'$.time')
          FROM objects AS r JOIN events AS e ON e.seq=r.revision
-         WHERE r.kind='record' AND json_extract(r.value,'$.widget')=?1
+         WHERE r.kind='record' AND json_extract(r.value,'$.widget') IN (SELECT value FROM json_each(?1))
          ORDER BY json_extract(r.value,'$.date'), json_extract(r.value,'$.occurred_time'), r.id",
     )?;
-    let mut rows = stmt.query([&widget.id])?;
+    let mut rows = stmt.query([sources])?;
     while let Some(row) = rows.next()? {
         let id = row.get_ref(0)?.as_str()?;
         let record: Record = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
@@ -225,6 +223,19 @@ fn write_events(
         let url = origin.join(&local_url(&format!("/records/{id}"), lang))?;
         line(output, &format!("URL:{url}"))?;
 
+        let widget = site
+            .record_viewer(&record.widget)
+            .context("Missing calendar in read snapshot")?;
+        let WidgetBody::Calendar { fields } = &widget.body else {
+            anyhow::bail!("Expected a calendar");
+        };
+        if let Some(name) = site.settings.calendars.get(&record.widget) {
+            text_line(
+                output,
+                "CATEGORIES",
+                model::localized(name, lang, default).0,
+            )?;
+        }
         let mut location = None;
         let mut description = String::new();
         for field in fields {

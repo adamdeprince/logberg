@@ -42,6 +42,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/017_lepton_assets.sql"),
     include_str!("../migrations/018_citizen_accounts.sql"),
     include_str!("../migrations/019_virtual_hosts.sql"),
+    include_str!("../migrations/020_traffic.sql"),
+    include_str!("../migrations/021_traffic_hosts.sql"),
 ];
 
 #[derive(Clone)]
@@ -699,6 +701,19 @@ impl Store {
                     "INSERT OR IGNORE INTO asset_fingerprints SELECT * FROM incoming.asset_fingerprints;",
                 )?;
             }
+            if schema >= 20 {
+                tx.execute_batch(
+                    "INSERT INTO traffic_days SELECT * FROM incoming.traffic_days;
+                     INSERT INTO traffic_dirty SELECT * FROM incoming.traffic_dirty;",
+                )?;
+                tx.execute_batch(if schema >= 21 {
+                    "INSERT INTO traffic_resource SELECT * FROM incoming.traffic_resource;
+                     INSERT INTO traffic_totals SELECT * FROM incoming.traffic_totals;"
+                } else {
+                    "INSERT INTO traffic_resource(id,uuid,action,sent) SELECT * FROM incoming.traffic_resource;
+                     INSERT INTO traffic_totals SELECT X'',day,totals FROM traffic_days WHERE totals IS NOT NULL;"
+                })?;
+            }
             set(&tx, "checkpoint", checkpoint)?;
             set(&tx, "term", sender_term)?;
             if let Some(origin) = local(&tx, "public_origin")? {
@@ -931,6 +946,10 @@ fn apply(conn: &Connection, event: &mut Event, signer: Option<&Signer>) -> Resul
     for change in &event.changes {
         match change {
             Operation::Put { kind, id, value } => {
+                if matches!(kind.as_str(), "traffic_hour" | "traffic_day") {
+                    crate::traffic::apply(conn, kind, id, value, event.audit.as_ref())?;
+                    continue;
+                }
                 if kind == "settings"
                     && id == "site"
                     && object(conn, "emergency", "site")?.is_none()
@@ -1142,4 +1161,110 @@ pub(crate) fn write_asset_blob(
     );
     blob.close()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod migration_tests {
+    use super::*;
+
+    #[test]
+    fn interrupted_migration_is_atomic_and_retryable() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        let original = MIGRATIONS[0];
+        migrate_versions(&mut conn, &[original])?;
+        let failed = migrate_versions(
+            &mut conn,
+            &[
+                original,
+                "CREATE TABLE backfill(id TEXT PRIMARY KEY); INSERT INTO backfill VALUES ('a'), ('a');",
+            ],
+        );
+        assert!(failed.is_err());
+        assert_eq!(
+            conn.query_row("SELECT max(version) FROM migrations", [], |row| row
+                .get::<_, i64>(0))?,
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE name='backfill'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )?,
+            0
+        );
+        migrate(&mut conn)?;
+        migrate(&mut conn)?;
+        assert_eq!(
+            conn.query_row("SELECT max(version) FROM migrations", [], |row| row
+                .get::<_, usize>(0))?,
+            MIGRATIONS.len()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn upgraded_spare_can_apply_older_primary_delta() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let spare_path = dir.path().join("spare.sqlite3");
+        let mut old = connect(&spare_path)?;
+        migrate_versions(&mut old, &[MIGRATIONS[0]])?;
+        set(&old, "role", "spare")?;
+        set(&old, "term", 1)?;
+        set(&old, "checkpoint", 1)?;
+        drop(old);
+        let spare = Store::open(spare_path, "spare")?;
+        let event_from_v1 = serde_json::from_str::<Event>(
+            r#"{"protocol":1,"seq":2,"term":1,"time":"2026-12-05T00:00:00Z","actor":"clerk","operation":"publish","changes":[{"op":"put","kind":"page","id":"4159262f-8304-4778-a60f-71b1dcf0a31c","value":{"slug":"home","title":{"en":"Town home"},"rows":[]}}]}"#,
+        )?;
+        assert_eq!(spare.receive(&event_from_v1, 1)?, 2);
+        let site = spare.lock()?;
+        assert_eq!(list(&site, "page")?[0].value["title"]["en"], "Town home");
+        Ok(())
+    }
+
+    #[test]
+    fn staff_access_upgrade_remembers_previously_published_assets() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        let previous = &MIGRATIONS[..9];
+        migrate_versions(&mut conn, previous)?;
+        let historical = "a".repeat(128);
+        let working = "b".repeat(128);
+        conn.execute(
+            "INSERT INTO events VALUES(1,1,?1)",
+            [serde_json::json!({"operation":"approve","changes":[
+                {"op":"put","kind":"document","value":{"asset":historical}},
+                {"op":"put","kind":"edit","value":{"value":{"asset":working}}},
+            ]})
+            .to_string()],
+        )?;
+        migrate(&mut conn)?;
+        let remembered = |digest: &str| -> Result<bool> {
+            Ok(conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM published_asset_digests WHERE digest=?1)",
+                [digest],
+                |row| row.get(0),
+            )?)
+        };
+        assert!(remembered(&historical)?);
+        assert!(!remembered(&working)?);
+        let current = "c".repeat(128);
+        let replacement = "d".repeat(128);
+        let value = |digest: &str| serde_json::json!({"asset":digest}).to_string();
+        conn.execute(
+            "INSERT INTO objects VALUES('document','report',?1,2)",
+            [value(&current)],
+        )?;
+        conn.execute(
+            "UPDATE objects SET value=?1 WHERE kind='document' AND id='report'",
+            [value(&replacement)],
+        )?;
+        conn.execute(
+            "DELETE FROM objects WHERE kind='document' AND id='report'",
+            [],
+        )?;
+        assert!(remembered(&current)?);
+        assert!(remembered(&replacement)?);
+        Ok(())
+    }
 }

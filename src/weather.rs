@@ -1,3 +1,5 @@
+//! Forecasts and polling metadata are local operational state. Write only
+//! weather_cache, never Store::change or the published weather widget.
 use std::{
     collections::{BTreeSet, HashMap},
     sync::{Arc, LazyLock},
@@ -6,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, FixedOffset, Utc};
-use reqwest::{Client, Response, StatusCode, header};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, header};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
@@ -219,14 +221,20 @@ pub async fn run(store: Store, client: Client, origin: Arc<str>) {
             continue;
         }
         for zip in &zips {
-            if let Err(error) = refresh(&store, &client, &agent, zip).await {
+            if let Err(error) = refresh(&store, &client, &agent, zip, RequestBuilder::send).await {
                 tracing::warn!(%zip, %error, "Weather refresh failed");
             }
         }
     }
 }
 
-async fn refresh(store: &Store, client: &Client, agent: &str, zip: &str) -> Result<()> {
+async fn refresh(
+    store: &Store,
+    client: &Client,
+    agent: &str,
+    zip: &str,
+    mut send: impl AsyncFnMut(RequestBuilder) -> reqwest::Result<Response>,
+) -> Result<()> {
     let Some(attempt) = claim(store, zip, Utc::now().timestamp())? else {
         return Ok(());
     };
@@ -243,7 +251,7 @@ async fn refresh(store: &Store, client: &Client, agent: &str, zip: &str) -> Resu
             let (lat, lon) = ZIP_POINTS
                 .get(zip)
                 .context("ZIP code has no geographic coordinates")?;
-            let response = request(format!("{NWS}/points/{lat},{lon}")).send().await?;
+            let response = send(request(format!("{NWS}/points/{lat},{lon}"))).await?;
             if !response.status().is_success() {
                 honor_service_delay(store, zip, &response)?;
             }
@@ -264,7 +272,7 @@ async fn refresh(store: &Store, client: &Client, agent: &str, zip: &str) -> Resu
     if let Some(etag) = attempt.etag {
         forecast = forecast.header(header::IF_NONE_MATCH, etag);
     }
-    let response = forecast.send().await?;
+    let response = send(forecast).await?;
     honor_service_delay(store, zip, &response)?;
     let now = Utc::now().timestamp();
     match response.status() {
@@ -343,4 +351,180 @@ fn honor_service_delay(store: &Store, zip: &str, response: &Response) -> Result<
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        audit, model,
+        tests::{app, call},
+        workflow,
+    };
+    use axum::{body::Body, http};
+    use serde_json::{Value, json};
+
+    #[tokio::test]
+    async fn forecasts_and_cache_updates_stay_out_of_signed_history_and_payloads() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut store = Store::open(directory.path().join("site.sqlite3"), "primary")?;
+        let key = audit::provider().generate(&directory.path().join("test.pem"))?;
+        store.init_audit(&key, uuid::Uuid::new_v4())?;
+        store.configure_audit_signer(Some(key))?;
+        workflow::bootstrap(&store, "admin", Some("test-muni-passphrase"))?;
+        let page = model::id();
+        let zip = "05001";
+        let widget = json!({"id":model::id(),"type":"weather","title":{"en":"Weather"},"zip":zip});
+        let publish = || -> Result<u64> {
+            let value = json!({"slug":"forecast","title":{"en":"Forecast"},"rows":[[widget]]});
+            store.change("admin", "publish weather page", |_| {
+                Ok((vec![store::Operation::put("page", &page, value)?], ()))
+            })?;
+            Ok(audit::head(&store.read()?)?.unwrap().0)
+        };
+        let first = publish()?;
+        let app = app(store.clone())?;
+        let client = app.http.clone();
+        let (public, _) = crate::routers(app);
+        let get = async |url: &str| -> Result<axum::body::Bytes> {
+            let (status, _, body) = call(
+                &public,
+                "GET",
+                url,
+                None,
+                Body::empty(),
+                "application/octet-stream",
+            )
+            .await?;
+            assert_eq!(status, StatusCode::OK, "{url}");
+            Ok(body)
+        };
+        let payload = get(&format!("/audit/payloads/{first}/site.json")).await?;
+        let metadata: Value = serde_json::from_slice(&payload)?;
+        let published = metadata["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == page)
+            .unwrap();
+        assert_eq!(published["rows"][0][0], widget);
+        let archive = get("/audit/export").await?;
+        let export = get("/exports/site.json").await?;
+        let position = store.position()?.checkpoint;
+
+        // Exercise the actual polling and persistence paths with synthetic NWS
+        // responses. Only the HTTP transport is replaced.
+        let now = Utc::now();
+        let etag = r#""cached-weather-only""#;
+        refresh(
+            &store,
+            &client,
+            "test",
+            zip,
+            async |request: RequestBuilder| {
+                let request = request.build()?;
+                let mut reply = http::Response::builder();
+                let properties = if request.url().path().starts_with("/points/") {
+                    json!({"gridId":"BTV","gridX":12,"gridY":34})
+                } else {
+                    assert_eq!(request.url().path(), "/gridpoints/BTV/12,34/forecast");
+                    reply = reply.header(header::ETAG, etag);
+                    json!({"updated":now, "periods":[{
+                        "name":"Today","endTime":now + chrono::Duration::hours(6),
+                        "shortForecast":"Snow","detailedForecast":"Flurries over the henhouse."
+                    }]})
+                };
+                Ok(reply
+                    .body(json!({"properties":properties}).to_string())
+                    .unwrap()
+                    .into())
+            },
+        )
+        .await?;
+        assert!(
+            std::str::from_utf8(&get("/pages/forecast").await?)?
+                .contains("Flurries over the henhouse.")
+        );
+        for status in [StatusCode::NOT_MODIFIED, StatusCode::TOO_MANY_REQUESTS] {
+            // Make polling due without sleeping through a refresh interval.
+            store.lock()?.execute(
+                "UPDATE weather_cache SET next_attempt=0,checked_at=0 WHERE zip=?1",
+                [zip],
+            )?;
+            let result = refresh(
+                &store,
+                &client,
+                "test",
+                zip,
+                async |request: RequestBuilder| {
+                    assert_eq!(request.build()?.headers()[header::IF_NONE_MATCH], etag);
+                    let reply = http::Response::builder().status(status);
+                    let reply = if status == StatusCode::NOT_MODIFIED {
+                        reply.header(header::CACHE_CONTROL, "max-age=3600")
+                    } else {
+                        reply.header(header::RETRY_AFTER, "3600")
+                    };
+                    Ok(reply.body("").unwrap().into())
+                },
+            )
+            .await;
+            assert_eq!(result.is_ok(), status == StatusCode::NOT_MODIFIED);
+            assert!(claim(&store, zip, now.timestamp() + 2 * REFRESH_SECONDS)?.is_none());
+            let (_, stale) = cached(&store.read()?, zip, now.timestamp())?.unwrap();
+            assert_eq!(stale, status == StatusCode::TOO_MANY_REQUESTS);
+        }
+        assert_eq!(store.position()?.checkpoint, position);
+        assert_eq!(get("/audit/export").await?, archive);
+        assert_eq!(get("/exports/site.json").await?, export);
+
+        // A subsequent signed publication must also be independent of the
+        // populated cache. Identical page configuration yields identical bytes.
+        let next = publish()?;
+        assert_eq!(next, first + 1);
+        assert_eq!(
+            get(&format!("/audit/payloads/{next}/site.json")).await?,
+            payload
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn weather_claim_survives_restart_and_never_appends_publication_events() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("muni.sqlite3");
+        assert!(supports("05001") && supports("85225") && !supports("99999"));
+        let store = Store::open(path.clone(), "primary")?;
+        assert!(claim(&store, "85225", 1000)?.is_some());
+        let before = store.position()?.checkpoint;
+        let report = serde_json::from_value::<Properties<Forecast>>(serde_json::json!({
+            "properties":{
+                "updated":"1970-01-01T00:16:40Z",
+                "periods":[
+                    {"name":"Expired","endTime":"1970-01-01T00:00:00Z",
+                    "shortForecast":"","detailedForecast":""},
+                    {"name":"Today","endTime":"1970-01-01T02:00:00Z","temperature":61,
+                    "temperatureUnit":"F","shortForecast":"Sunny","detailedForecast":"Clear skies"}
+                ]
+            }
+        }))?
+        .properties
+        .report(1000)?;
+        store.lock()?.execute(
+            "UPDATE weather_cache SET report=?1,checked_at=1000 WHERE zip='85225'",
+            [serde_json::to_string(&report)?],
+        )?;
+        drop(store);
+        let store = Store::open(path, "primary")?;
+        let (cached, stale) =
+            cached(&store.read()?, "85225", 1001)?.context("Missing saved forecast")?;
+        assert_eq!(cached.temperature, Some(61));
+        assert!(!stale);
+        assert!(claim(&store, "85225", 1001)?.is_none());
+        assert!(claim(&store, "85225", 1899)?.is_none());
+        assert!(claim(&store, "85225", 1900)?.is_some());
+        assert_eq!(store.position()?.checkpoint, before);
+        let spare = Store::open(directory.path().join("spare.sqlite3"), "spare")?;
+        assert!(claim(&spare, "85225", 1900)?.is_none());
+        Ok(())
+    }
 }

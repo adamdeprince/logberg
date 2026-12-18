@@ -103,14 +103,14 @@ pub fn validate(conn: &Connection, edits: &[Edit], pages: &BTreeMap<String, Page
     Ok(())
 }
 
-fn lookup(conn: &Connection, name: &str) -> Result<Option<VirtualHost>> {
-    let value: Option<String> = conn.query_row(
-        "SELECT value FROM objects WHERE kind='virtual_host' AND json_extract(value,'$.hostname')=?1",
-        [name], |row| row.get(0)
+fn lookup(conn: &Connection, name: &str) -> Result<Option<(uuid::Uuid, VirtualHost)>> {
+    let value: Option<(String,String)> = conn.query_row(
+        "SELECT id,value FROM objects WHERE kind='virtual_host' AND json_extract(value,'$.hostname')=?1",
+        [name], |row| Ok((row.get(0)?,row.get(1)?))
     ).optional()?;
-    Ok(value
-        .map(|value| serde_json::from_str(&value))
-        .transpose()?)
+    value
+        .map(|(id, value)| Ok((uuid::Uuid::parse_str(&id)?, serde_json::from_str(&value)?)))
+        .transpose()
 }
 
 fn misdirected() -> Error {
@@ -168,12 +168,14 @@ pub fn select(app: &mut App, request: &Request, admin: bool) -> Web<()> {
         &app.public_origin
     };
     if Url::parse(base).map_err(anyhow::Error::from)?.host_str() == Some(&name) {
+        app.traffic.host = crate::traffic::Host::Primary;
         return Ok(());
     }
     if admin {
         return Err(misdirected());
     }
-    let host = lookup(&conn, &name)?.ok_or_else(misdirected)?;
+    let (id, host) = lookup(&conn, &name)?.ok_or_else(misdirected)?;
+    app.traffic.host = crate::traffic::Host::Virtual(id);
     app.public_origin = origin(base, &host.hostname)?.into();
     app.store.virtual_host = Some(Arc::new(host));
     Ok(())

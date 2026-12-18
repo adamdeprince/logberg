@@ -155,3 +155,90 @@ fn is_baseline(file: &mut File) -> io::Result<bool> {
         file.seek(SeekFrom::Current(i64::from(length - 2)))?;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    const SOURCE: &[u8] = include_bytes!("../demos/dogpelier-town-hall.jpg");
+
+    #[test]
+    fn baseline_resize_writes_before_input_is_drained() -> Result<()> {
+        struct Source<'a> {
+            bytes: &'a [u8],
+            position: &'a Cell<usize>,
+        }
+        impl Read for Source<'_> {
+            fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+                let read = self.bytes.read(bytes)?;
+                self.position.set(self.position.get() + read);
+                Ok(read)
+            }
+        }
+        struct Destination<'a> {
+            jpeg: Vec<u8>,
+            position: &'a Cell<usize>,
+            first_write: Option<usize>,
+        }
+        impl Write for Destination<'_> {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.first_write.get_or_insert(self.position.get());
+                self.jpeg.write(bytes)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let position = Cell::new(0);
+        let mut input = Source {
+            bytes: SOURCE,
+            position: &position,
+        };
+        let mut output = Destination {
+            jpeg: Vec::new(),
+            position: &position,
+            first_write: None,
+        };
+        assert!(resize(&mut input, &mut output, 320)?);
+        assert!(output.first_write.context("Missing output")? < SOURCE.len());
+        let resized = image::load_from_memory(&output.jpeg)?;
+        assert_eq!((resized.width(), resized.height()), (320, 213));
+        Ok(())
+    }
+
+    #[test]
+    fn progressive_resize_and_lossless_optimization() -> Result<()> {
+        let mut progressive = tempfile::tempfile()?;
+        let child = Command::new("jpegtran")
+            .args([
+                "-progressive",
+                "-copy",
+                "all",
+                "demos/dogpelier-town-hall.jpg",
+            ])
+            .stdout(Stdio::from(progressive.try_clone()?))
+            .spawn();
+        let mut child = match child {
+            Ok(child) => child,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        assert!(child.wait()?.success());
+        assert!(!is_baseline(&mut progressive)?);
+        progressive.rewind()?;
+        let mut output = Vec::new();
+        assert!(resize(&mut progressive, &mut output, 320)?);
+        assert_eq!(image::load_from_memory(&output)?.width(), 320);
+        let mut optimized = optimize(&mut progressive)?;
+        assert!(is_baseline(&mut optimized)?);
+        optimized.rewind()?;
+        output.clear();
+        optimized.read_to_end(&mut output)?;
+        assert_eq!(
+            image::load_from_memory(SOURCE)?.to_rgb8(),
+            image::load_from_memory(&output)?.to_rgb8()
+        );
+        Ok(())
+    }
+}

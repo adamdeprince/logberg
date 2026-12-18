@@ -567,3 +567,154 @@ fn encrypt(receiver: &[u8], auth: &[u8], payload: &[u8]) -> Result<Vec<u8>> {
     body.extend_from_slice(&record);
     Ok(body)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    #[test]
+    fn rfc8291_content_key_and_nonce() -> Result<()> {
+        let (key, nonce) = content_keys(
+            &B64.decode("kyrL1jIIOHEzg3sM2ZWRHDRB62YACZhhSlknJ672kSs")?,
+            &B64.decode("BTBZMqHH6r4Tts7J_aSIgg")?,
+            &B64.decode(concat!(
+                "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcx",
+                "aOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+            ))?,
+            &B64.decode(concat!(
+                "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIg",
+                "Dll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+            ))?,
+            &B64.decode("DGv6ra1nlYgDCS1FRnbzlw")?,
+        )?;
+        assert_eq!(B64.encode(key), "oIhVW04MRdy2XN9CiKLxTg");
+        assert_eq!(B64.encode(nonce), "4h_95klXJ5E_qnoN");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn stores_opt_in_privately_and_schedules_only_published_alerts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let store = store::Store::open(dir.path().join("push.sqlite3"), "primary")?;
+        crate::workflow::bootstrap(&store, "admin", Some("test-muni-passphrase"))?;
+        let mut app = crate::tests::app(store.clone())?;
+        let rng = SystemRandom::new();
+        let material =
+            EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        app.push = Some(std::sync::Arc::new(Push {
+            key: EcdsaKeyPair::from_pkcs8(
+                &ECDSA_P256_SHA256_FIXED_SIGNING,
+                material.as_ref(),
+                &rng,
+            )
+            .unwrap(),
+            contact: "mailto:alerts@example.test".into(),
+            wake: Notify::new(),
+        }));
+        let receiver =
+            agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng).unwrap();
+        let public = receiver.compute_public_key().unwrap();
+        let auth = [7; 16];
+        let address = "https://fcm.googleapis.com/fcm/send/test-endpoint";
+        let value = json!({"endpoint":address,"keys":{"p256dh":B64.encode(public.as_ref()),"auth": B64.encode(auth)}});
+        let (router, _) = crate::routers(app.clone());
+        let change = |method, origin: &str, value: Value| {
+            router.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri("/subscribe/push")
+                    .header(header::ORIGIN, origin)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("X-Muni-Request", "web-push")
+                    .body(Body::from(value.to_string()))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(
+            change("PUT", "https://wrong.test", value.clone())
+                .await?
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        let mut invalid = value.clone();
+        invalid["endpoint"] = json!("https://fcm.googleapis.com.wrong.test/a");
+        assert_eq!(
+            change("PUT", "https://example.test", invalid)
+                .await?
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            change("PUT", "https://example.test", value.clone())
+                .await?
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert!(pending(&app)?.1.is_empty());
+
+        store.change("admin", "publish emergency alert", |_| Ok((vec![store::Operation::put(
+            "emergency", "site", crate::emergency::Publication {
+                revision: crate::model::id(),
+                message: serde_json::from_value(json!({"active":true,"title":{"en":"Weather"},
+                    "summary":{"en":"Public alert"},"html":{"en":"<p>Check travel conditions.</p>"}}))?,
+                expired: false,
+            })?], ())))?;
+        let (sequence, mut recipients) = pending(&app)?;
+        let recipient = recipients.pop().unwrap();
+        assert!(recipients.is_empty());
+        let cipher = encrypt(&recipient.public, &recipient.auth, b"example")?;
+        let mut ciphertext = cipher[86..].to_vec();
+        let (key, nonce) = agreement::agree_ephemeral(
+            receiver,
+            &agreement::UnparsedPublicKey::new(&agreement::ECDH_P256, &cipher[21..86]),
+            |shared| {
+                content_keys(
+                    shared,
+                    &auth,
+                    public.as_ref(),
+                    &cipher[21..86],
+                    &cipher[..16],
+                )
+            },
+        )
+        .unwrap()?;
+        let plain =
+            aead::LessSafeKey::new(aead::UnboundKey::new(&aead::AES_128_GCM, &key).unwrap())
+                .open_in_place(
+                    aead::Nonce::assume_unique_for_key(nonce),
+                    aead::Aad::empty(),
+                    &mut ciphertext,
+                )
+                .unwrap();
+        assert_eq!(plain, b"example\x02");
+        complete(&store, recipient, sequence, Delivery::Sent)?;
+        assert!(pending(&app)?.1.is_empty());
+        let response = router
+            .clone()
+            .oneshot(Request::get("/exports/site.json").body(Body::empty())?)
+            .await?;
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        assert!(!std::str::from_utf8(&bytes)?.contains(address));
+        assert_eq!(
+            change(
+                "DELETE",
+                "https://example.test",
+                json!({"endpoint":address})
+            )
+            .await?
+            .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            store.read()?.query_row::<i64, _, _>(
+                "SELECT COUNT(*) FROM web_push_subscriptions",
+                [],
+                |row| row.get(0)
+            )?,
+            0
+        );
+        Ok(())
+    }
+}

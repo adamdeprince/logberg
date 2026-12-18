@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.goblinreactor.muni-witness</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/witnessd</string>
+    <string>wss://town.example.gov/audit/stream</string>
+    <string>/Users/OPERATOR/Library/Application Support/Muni Witness/town.sqlite3</string>
+    <string>MUNICIPALITY_UUID</string>
+    <string>CHAIN_UUID</string>
+    <string>KEY_FINGERPRINT</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>MUNI_OPENSSL</key><string>/opt/homebrew/bin/openssl</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>Umask</key><integer>63</integer>
+</dict>
+</plist>

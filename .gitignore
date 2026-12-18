@@ -1,0 +1,10 @@
+/target/
+/data/
+node_modules/
+.DS_Store
+/demos/*.sqlite3
+/demos/*.sqlite3-shm
+/demos/*.sqlite3-wal
+/demos/*.image-cache/
+*.traffic.sqlite3
+*.traffic.sqlite3-*

@@ -6,6 +6,7 @@ use tiny_keccak::{Hasher, Sha3};
 use uuid::Uuid;
 
 mod signing;
+pub mod traffic;
 pub use signing::{OpenSsl, Signer};
 
 pub const PUBLIC_KEY_BYTES: usize = 2592;
@@ -182,6 +183,12 @@ pub enum Action {
         resource: Resource,
         target: Uuid,
     },
+    DailyTraffic {
+        day: u64,
+        part: u64,
+        last: bool,
+        data: Vec<u8>,
+    },
     EditorialMode {
         epoch: Uuid,
         enabled: bool,
@@ -255,6 +262,23 @@ impl Event {
             Action::Remove { resource, target } => {
                 ensure!(self.sequence > 0, "Genesis is required");
                 [2u64.into(), (*resource as u64).into(), uuid(*target), null]
+            }
+            Action::DailyTraffic {
+                day,
+                part,
+                last,
+                data,
+            } => {
+                ensure!(
+                    self.sequence > 0 && self.employee.is_none() && !data.is_empty(),
+                    "Invalid daily traffic"
+                );
+                [
+                    5u64.into(),
+                    (*day).into(),
+                    (*part).into(),
+                    Value::Array(vec![Value::Bool(*last), bytes(data)]),
+                ]
             }
             Action::EditorialMode { epoch, enabled } => {
                 ensure!(self.sequence > 0, "Genesis is required");
@@ -363,6 +387,35 @@ impl Event {
                 fields.finish()?;
                 Action::EditorialBatch {
                     batch,
+                    part,
+                    last,
+                    data,
+                }
+            }
+            5 => {
+                let day = record.number()?;
+                let part = record.number()?;
+                let mut fields = Fields(
+                    record
+                        .value()?
+                        .into_array()
+                        .ok()
+                        .context("Expected a traffic block")?
+                        .into_iter(),
+                );
+                let last = fields
+                    .value()?
+                    .into_bool()
+                    .ok()
+                    .context("Expected traffic boundary")?;
+                let data = fields
+                    .value()?
+                    .into_bytes()
+                    .ok()
+                    .context("Expected traffic bytes")?;
+                fields.finish()?;
+                Action::DailyTraffic {
+                    day,
                     part,
                     last,
                     data,
@@ -642,3 +695,125 @@ impl Fields {
 }
 
 pub mod wire;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha3_512_known_answer() -> Result<()> {
+        let (length, digest) = hash_reader(&mut b"abc".as_slice())?;
+        assert_eq!(length, 3);
+        assert_eq!(
+            hex::encode(digest),
+            concat!(
+                "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e",
+                "10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"
+            )
+        );
+        Ok(())
+    }
+
+    fn genesis() -> Event {
+        Event {
+            identity: Identity {
+                municipality: Uuid::from_bytes([0x11; 16]),
+                chain: Uuid::from_bytes([0x22; 16]),
+                key: [0x33; 64],
+            },
+            sequence: 0,
+            previous: [0; 64],
+            id: Uuid::from_bytes([0x44; 16]),
+            utc_millis: 0,
+            employee: None,
+            action: Action::Genesis,
+        }
+    }
+
+    #[test]
+    fn canonical_genesis_and_noncanonical_input() -> Result<()> {
+        let event = genesis();
+        let canonical = event.canonical()?;
+        let expected = [
+            "900101010150".into(),
+            "11".repeat(16),
+            "50".into(),
+            "22".repeat(16),
+            "5840".into(),
+            "33".repeat(64),
+            "005840".into(),
+            "00".repeat(64),
+            "50".into(),
+            "44".repeat(16),
+            "00f600f6f6f6".into(),
+        ]
+        .concat();
+        assert_eq!(hex::encode(&canonical), expected);
+        assert_eq!(Event::parse(&canonical)?, event);
+
+        let mut long_version = canonical.clone();
+        long_version.splice(1..2, [0x18, 0x01]);
+        assert!(Event::parse(&long_version).is_err());
+        let mut trailing = canonical.clone();
+        trailing.push(0xf6);
+        assert!(Event::parse(&trailing).is_err());
+        let mut wrong_algorithm = canonical;
+        wrong_algorithm[3] = 2;
+        assert!(Event::parse(&wrong_algorithm).is_err());
+        let mut wrong_identity = event.identity.clone();
+        wrong_identity.municipality = Uuid::nil();
+        assert!(event.check_next(&wrong_identity, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn ml_dsa_87_context_identity_and_tamper_checks() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let openssl =
+            OpenSsl::new(std::env::var_os("MUNI_OPENSSL").unwrap_or_else(|| "openssl".into()));
+        let key = openssl.generate(&temp.path().join("a.pem"))?;
+        let other = openssl.generate(&temp.path().join("b.pem"))?;
+        let event = genesis();
+        let canonical = event.canonical()?;
+        let checkpoint = Checkpoint {
+            identity: Identity {
+                key: key_fingerprint(key.public_key())?,
+                ..event.identity
+            },
+            sequence: 0,
+            event: event_digest(&canonical),
+            utc_millis: 0,
+        }
+        .canonical()?;
+        let signature = key.sign(CHECKPOINT_CONTEXT, &checkpoint)?;
+        openssl.verify(
+            key.public_key(),
+            CHECKPOINT_CONTEXT,
+            &checkpoint,
+            &signature,
+        )?;
+        assert!(
+            openssl
+                .verify(key.public_key(), MANIFEST_CONTEXT, &checkpoint, &signature)
+                .is_err()
+        );
+        assert!(
+            openssl
+                .verify(
+                    other.public_key(),
+                    CHECKPOINT_CONTEXT,
+                    &checkpoint,
+                    &signature
+                )
+                .is_err()
+        );
+        let mut changed = checkpoint;
+        changed[12] ^= 1;
+        assert!(
+            openssl
+                .verify(key.public_key(), CHECKPOINT_CONTEXT, &changed, &signature)
+                .is_err()
+        );
+        Ok(())
+    }
+}

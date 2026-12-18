@@ -1,3 +1,6 @@
+mod pdf;
+pub(crate) mod transcript;
+
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
@@ -26,7 +29,7 @@ use crate::{
     },
     ordinance::Outline,
     store::{self, Operation},
-    workflow,
+    traffic, workflow,
 };
 
 #[derive(Default, Deserialize)]
@@ -49,11 +52,25 @@ pub struct Site {
     pub settings: Settings,
     pub pages: BTreeMap<String, Page>,
     placements: BTreeMap<String, String>,
+    record_viewers: BTreeMap<String, (String, usize, usize)>,
     fonts: RefCell<BTreeSet<String>>,
     calendar_copy: Cell<bool>,
+    pub(crate) traffic: Option<traffic::Counters>,
+    traffic_hostname: Option<String>,
 }
 
 impl Site {
+    fn for_request(conn: &Connection, app: &App) -> Result<Self> {
+        let mut site = Self::for_store(conn, &app.store)?;
+        site.traffic = Some(app.traffic.clone());
+        if app.traffic.host != traffic::Host::Unscoped {
+            site.traffic_hostname = url::Url::parse(&app.public_origin)?
+                .host_str()
+                .map(str::to_owned);
+        }
+        Ok(site)
+    }
+
     pub fn for_store(conn: &Connection, store: &store::Store) -> Result<Self> {
         let mut site = Self::load(conn)?;
         if let Some(host) = &store.virtual_host {
@@ -63,7 +80,29 @@ impl Site {
     }
 
     pub fn load(conn: &Connection) -> Result<Self> {
-        let pages = crate::widgets::published_pages(conn)?;
+        let mut pages = crate::widgets::published_pages(conn)?;
+        let settings = workflow::settings(conn)?;
+        for widget in pages
+            .values_mut()
+            .flat_map(|page| page.rows.iter_mut().flatten())
+        {
+            widget.resolve_calendar(&settings);
+        }
+        let mut record_viewers = BTreeMap::new();
+        for (page_id, page) in &pages {
+            for (row, widgets) in page.rows.iter().enumerate() {
+                for (column, widget) in widgets.iter().enumerate() {
+                    if matches!(
+                        widget.body,
+                        WidgetBody::Records { .. } | WidgetBody::Calendar { .. }
+                    ) {
+                        for source in widget.record_sources() {
+                            record_viewers.insert(source.clone(), (page_id.clone(), row, column));
+                        }
+                    }
+                }
+            }
+        }
         let placements = pages
             .iter()
             .flat_map(|(id, page)| {
@@ -75,11 +114,14 @@ impl Site {
             })
             .collect();
         Ok(Self {
-            settings: workflow::settings(conn)?,
+            settings,
             pages,
             placements,
+            record_viewers,
             fonts: RefCell::default(),
             calendar_copy: Cell::default(),
+            traffic: None,
+            traffic_hostname: None,
         })
     }
 
@@ -87,6 +129,11 @@ impl Site {
         desired
             .and_then(|lang| self.settings.languages.iter().find(|value| *value == lang))
             .map_or(self.settings.default_language.as_str(), String::as_str)
+    }
+
+    pub fn record_viewer(&self, source: &str) -> Option<&Widget> {
+        let (page, row, column) = self.record_viewers.get(source)?;
+        self.pages.get(page)?.rows.get(*row)?.get(*column)
     }
 
     pub fn widget(&self, id: &str) -> Option<&Widget> {
@@ -164,6 +211,9 @@ impl Site {
 
     pub fn target(&self, target: &str) -> Option<String> {
         if let Some(id) = target.strip_prefix("page:") {
+            if let Some((page, anchor)) = id.split_once('#') {
+                return self.path(page).map(|p| format!("{p}#{anchor}"));
+            }
             return self.path(id);
         }
         if let Some(id) = target.strip_prefix("widget:") {
@@ -171,7 +221,8 @@ impl Site {
         }
         if let Some(id) = target.strip_prefix("placement:") {
             let page = self.placements.get(id)?;
-            return self.path(page).map(|path| format!("{path}#widget-{id}"));
+            let fragment = self.placement_widget(id)?.fragment();
+            return self.path(page).map(|path| format!("{path}#{fragment}"));
         }
         if let Some(id) = target.strip_prefix("document:") {
             return Some(format!("/documents/{id}"));
@@ -199,6 +250,9 @@ pub fn esc(value: &str) -> String {
 }
 
 pub fn local_url(path: &str, lang: &str) -> String {
+    if path.starts_with('#') {
+        return path.to_owned();
+    }
     if path.starts_with('/') && !path.starts_with("//") {
         let (path, anchor) = path
             .split_once('#')
@@ -266,9 +320,13 @@ pub fn router() -> Router<App> {
 
 pub fn view_router() -> Router<App> {
     Router::new()
+        .merge(crate::layout::router())
+        .fallback(get(alias))
         .route("/", get(home))
         .route("/emergency", get(emergency_page))
         .route("/assets/emergency.js", get(emergency_script))
+        .route("/traffic/today.json", get(traffic::today))
+        .route("/assets/traffic.js", get(traffic::script))
         .route(
             crate::calendar::COPY_SCRIPT,
             get(crate::calendar::copy_script),
@@ -278,6 +336,17 @@ pub fn view_router() -> Router<App> {
         .route("/blogs/{id}/posts/{post}", get(blog_post))
         .merge(crate::blog::feed_router())
         .route("/documents/{id}", get(document))
+        .route("/trust/protocol.html", get(transcript::manual))
+        .route("/trust/traffic.html", get(transcript::manual))
+        .route(
+            "/assets/deploy/examples.tar",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/x-tar")],
+                    include_bytes!(concat!(env!("OUT_DIR"), "/examples.tar")).as_slice(),
+                )
+            }),
+        )
         .route("/ordinances/{id}", get(ordinance_item))
         .route("/ordinances/{id}/inline", get(ordinance_section_inline))
         .route(
@@ -293,7 +362,65 @@ pub fn view_router() -> Router<App> {
 }
 
 pub fn template(site: &Site, lang: &str, title: &str, route: &str, body: String) -> Html<String> {
-    themed_template(site, lang, title, route, body, None, true)
+    if !(route.starts_with("/trust")
+        || route.starts_with("/search?")
+        || route == "/exports"
+        || route.starts_with("/documents/")
+        || route.starts_with("/records/")
+        || route.starts_with("/ordinances/"))
+    {
+        return themed_template(site, lang, title, route, body, None, true);
+    }
+    let home = site
+        .settings
+        .home
+        .as_ref()
+        .and_then(|id| site.pages.get(id));
+    let home_url = home.map_or_else(
+        || local_url("/", lang),
+        |page| crate::layout::path(site, page, lang),
+    );
+    let body = format!(
+        r#"<div class="public-utility"><p class="publisher-link"><a href="{}">← {}</a></p>{body}</div>"#,
+        esc(&home_url),
+        label(site, &site.settings.name, lang)
+    );
+    let Some(home) = home.filter(|p| p.presentation.is_some()) else {
+        return themed_template(site, lang, title, route, body, None, true);
+    };
+    // Give language switches a route of their own. Only share the navigation,
+    // never the homepage's SEO metadata, widgets or dialog scripts.
+    let mut frame = Frame {
+        page: home,
+        utility: true,
+        before: String::new(),
+        after: String::new(),
+    };
+    let slots = BTreeMap::new();
+    let render = crate::layout::Render {
+        site,
+        page: home,
+        utility_route: Some(route),
+        lang,
+        slots: &slots,
+    };
+    for widget in home.rows.iter().flatten() {
+        if let WidgetBody::Layout { block } = &widget.body
+            && matches!(
+                (block.region.as_str(), block.kind.as_str()),
+                ("before", "header" | "navigation") | ("after", "footer")
+            )
+            && let Ok(html) = render.render(block, widget.placement_id())
+        {
+            let target = if block.region == "before" {
+                &mut frame.before
+            } else {
+                &mut frame.after
+            };
+            target.push_str(&html);
+        }
+    }
+    framed_template(site, lang, title, route, body, None, true, Some(frame))
 }
 
 fn themed_template(
@@ -305,7 +432,27 @@ fn themed_template(
     background: Option<&str>,
     utilities: bool,
 ) -> Html<String> {
-    let colors = background.and_then(crate::design::normalized).map_or_else(String::new, |background| {
+    framed_template(site, lang, title, route, body, background, utilities, None)
+}
+
+struct Frame<'a> {
+    utility: bool,
+    page: &'a Page,
+    before: String,
+    after: String,
+}
+
+fn framed_template(
+    site: &Site,
+    lang: &str,
+    title: &str,
+    route: &str,
+    body: String,
+    background: Option<&str>,
+    utilities: bool,
+    frame: Option<Frame<'_>>,
+) -> Html<String> {
+    let mut colors = background.and_then(crate::design::normalized).map_or_else(String::new, |background| {
         let foreground = crate::design::ink(&background);
         format!(r#" class="themed-page" style="--content-background:{background};--content-foreground:{foreground}""#)
     });
@@ -333,7 +480,10 @@ fn themed_template(
             let _ = write!(
                 header,
                 "<a href=\"{}\" hreflang=\"{}\" lang=\"{}\"{}>{}</a>",
-                esc(&local_url(route, option)),
+                esc(&frame.as_ref().filter(|f| !f.utility).map_or_else(
+                    || local_url(route, option),
+                    |frame| crate::layout::path(site, frame.page, option)
+                )),
                 esc(option),
                 esc(option),
                 if option == lang {
@@ -344,7 +494,7 @@ fn themed_template(
                 esc(match option.as_str() {
                     "en" => "English",
                     "es" => "Español",
-                    "fr" => "Français",
+                    "fr" | "fr-CA" => "Français",
                     value => value,
                 })
             );
@@ -438,13 +588,111 @@ fn themed_template(
     } else {
         String::new()
     };
+    let mut head = String::new();
+    let mut main_class = "public-main";
+    let mut skip = skip;
+    let mut footer = footer;
+    let theme = &site.settings.design_language;
+    let top = if frame.is_some() { r#" id="top""# } else { "" };
+    let marketed = theme.sovereignty && frame.is_some();
+    let ordinary = frame.as_ref().is_none_or(|f| {
+        f.utility
+            || f.page
+                .rows
+                .iter()
+                .flatten()
+                .any(|w| !matches!(w.body, WidgetBody::Layout { .. }))
+    });
+    if !marketed || ordinary || !emergency.is_empty() {
+        head.push_str(r#"<link rel="stylesheet" href="/assets/site.css">"#);
+    }
+    if marketed {
+        head.push_str(r#"<link rel="stylesheet" href="/assets/sovereignty.css"><link rel="icon" href="/assets/sovereignty.ico">"#);
+        let paper = theme
+            .theme_colors
+            .get("paper")
+            .map_or("#f8f5ec", String::as_str);
+        let _ = write!(
+            head,
+            r#"<meta name="theme-color" content="{}">"#,
+            esc(paper)
+        );
+        let vars = theme
+            .theme_colors
+            .iter()
+            .map(|(key, value)| format!("--{key}:{value};"))
+            .collect::<String>();
+        colors = format!(r#" data-sovereignty style="{}""#, esc(&vars));
+        main_class = "wrap section";
+    }
+    if let Some(frame) = frame {
+        head.push_str(r#"<link rel="stylesheet" href="/assets/layout.css">"#);
+        if !frame.utility
+            && let Some(meta) = &frame.page.presentation
+        {
+            let description =
+                model::localized(&meta.description, lang, &site.settings.default_language).0;
+            if !description.is_empty() {
+                let _ = write!(
+                    head,
+                    r#"<meta name="description" content="{}">"#,
+                    esc(description)
+                );
+            }
+            for locale in &site.settings.languages {
+                let _ = write!(
+                    head,
+                    r#"<link rel="alternate" hreflang="{}" href="{}">"#,
+                    esc(locale),
+                    esc(&crate::layout::path(site, frame.page, locale))
+                );
+            }
+            if meta.template != "municipal" {
+                main_class = if meta.template == "article" {
+                    "wrap section feature-detail"
+                } else {
+                    "landing"
+                };
+                header.clear();
+                footer.clear();
+            }
+        }
+        if !frame.before.is_empty() {
+            if frame.utility && !frame.before.contains("hreflang=") {
+                header.push_str(&frame.before);
+            } else {
+                header = frame.before;
+            }
+        }
+        if !frame.after.is_empty() {
+            footer = frame.after;
+        }
+        if marketed {
+            skip = format!(
+                r##"<a class="skip-link" href="#main">{}</a>"##,
+                if lang == "es" {
+                    "Ir al contenido"
+                } else {
+                    tr(lang, "Skip to content")
+                }
+            );
+        }
+        if !frame.utility && crate::layout::nodes(frame.page).any(|b| b.modal) {
+            head.push_str(r#"<script type="module" src="/assets/layout.js"></script>"#);
+            let _ = write!(
+                footer,
+                r#"<dialog class="highlight-dialog" aria-labelledby="highlight-dialog-title" hidden><div class="dialog-heading"><h2 id="highlight-dialog-title" tabindex="-1"></h2><form method="dialog"><button type="submit" aria-label="{0}" title="{0}"><span aria-hidden="true">×</span></button></form></div><div class="dialog-copy"></div></dialog>"#,
+                esc(tr(lang, "Close"))
+            );
+        }
+    }
     let feed = esc(&local_url(crate::emergency::FEED, lang));
     Html(format!(
         r##"<!doctype html>
 <html lang="{lang}" dir="{direction}"{font}>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title><link rel="stylesheet" href="/assets/site.css"><link rel="alternate" type="application/atom+xml" href="{feed}">{manifest}{font_links}{script}{calendar_script}</head>
-<body{colors}>{skip}{header}{emergency}
-<main id="main" class="public-main" tabindex="-1">{body}</main>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>{head}<link rel="alternate" type="application/atom+xml" href="{feed}">{manifest}{font_links}{script}{calendar_script}</head>
+<body{top}{colors}>{skip}{header}{emergency}
+<main id="main" class="{main_class}" tabindex="-1">{body}</main>
 {footer}{dialog}</body></html>"##,
         lang = esc(lang),
         direction = if matches!(
@@ -466,6 +714,76 @@ pub fn tr<'a>(lang: &str, value: &'a str) -> &'a str {
         _ => return value,
     };
     let choices = match value {
+        "Ordinance" => ["Ordenanza", "Règlement municipal"],
+        "Record" => ["Registro", "Fiche"],
+        "Calendar event" => ["Evento del calendario", "Événement du calendrier"],
+        "Meeting materials" => ["Documentos de reunión", "Documents de réunion"],
+        "Document" => ["Documento", "Document"],
+        "Open printable page" => ["Abrir página para imprimir", "Ouvrir la page imprimable"],
+        "Traffic" => ["Tráfico del sitio", "Fréquentation du site"],
+        "Traffic on this site" => ["Tráfico de este sitio", "Fréquentation de ce site"],
+        "Traffic on" => ["Tráfico de", "Fréquentation de"],
+        "Page views" => ["Vistas de páginas", "Pages consultées"],
+        "Document views" => ["Fichas de documentos", "Fiches consultées"],
+        "File reads" => ["Lecturas de archivos", "Lectures de fichiers"],
+        "Witness" => ["Testigo", "Témoin"],
+        "Earlier month" => ["Mes anterior", "Mois précédent"],
+        "Later month" => ["Mes siguiente", "Mois suivant"],
+        "Document traffic" => ["Tráfico de documentos", "Fréquentation des documents"],
+        "Total" => ["Total", "Total"],
+        "Last 7 days" => ["Últimos 7 días", "7 derniers jours"],
+        "Last 30 days" => ["Últimos 30 días", "30 derniers jours"],
+        "From" => ["Desde", "Du"],
+        "Through" => ["Hasta", "Au"],
+        "Show counts" => ["Mostrar cifras", "Afficher les totaux"],
+        "All documents" => ["Todos los documentos", "Tous les documents"],
+        "Document details" => ["Ficha del documento", "Fiche du document"],
+        "Original file" => ["Archivo original", "Fichier original"],
+        "Daily breakdown" => ["Desglose diario", "Détail par jour"],
+        "Select a document title to see its daily counts." => [
+            "Seleccione un título para ver sus cifras diarias.",
+            "Choisissez un titre pour voir les totaux quotidiens.",
+        ],
+        "No published documents." => ["No hay documentos publicados.", "Aucun document publié."],
+        "Choose a valid UTC date range." => [
+            "Elija un intervalo de fechas UTC válido.",
+            "Choisissez une période UTC valide.",
+        ],
+        "Document unavailable." => ["Documento no disponible.", "Document indisponible."],
+        "No reported days in this period." => [
+            "No hay informes en este intervalo.",
+            "Aucun jour publié pour cette période.",
+        ],
+        "Fictional counts for published documents" => [
+            "Cifras ficticias para documentos publicados",
+            "Données fictives pour les documents publiés",
+        ],
+        "Refresh counts" => ["Actualizar cifras", "Actualiser les totaux"],
+        "Today so far" => ["Hoy hasta ahora", "Aujourd’hui jusqu’à présent"],
+        "Provisional" => ["Provisional", "Provisoire"],
+        "Completed days" => ["Días completos", "Journées terminées"],
+        "Example week · Fictional counts" => [
+            "Semana de ejemplo · Cifras ficticias",
+            "Semaine type · Données fictives",
+        ],
+        "These numbers illustrate a town’s traffic and are excluded from site totals and downloads." => {
+            [
+                "Estas cifras ilustran el tráfico de un municipio y se excluyen de los totales del sitio y las descargas.",
+                "Ces chiffres illustrent la fréquentation d’un site municipal et sont exclus des totaux et des téléchargements.",
+            ]
+        }
+        "Daily reports appear after midnight UTC." => [
+            "Los informes diarios aparecen después de la medianoche UTC.",
+            "Les rapports quotidiens paraissent après minuit UTC.",
+        ],
+        "Includes automated traffic. Rapid PDF ranges on one connection count as one read." => [
+            "Incluye tráfico automático. Las solicitudes parciales de un PDF seguidas en una conexión cuentan como una lectura.",
+            "Le trafic automatisé est inclus. Les requêtes partielles rapprochées du même PDF sur une connexion comptent pour une lecture.",
+        ],
+        "Daily totals by resource (CSV)" => [
+            "Totales diarios por recurso (CSV)",
+            "Totaux quotidiens par ressource (CSV)",
+        ],
         "Pages" => ["Páginas", "Pages"],
         "Menu" => ["Menú", "Menu"],
         "Blog" => ["Blog", "Blogue"],
@@ -660,6 +978,7 @@ pub fn tr<'a>(lang: &str, value: &'a str) -> &'a str {
         "Menu spacer" => ["Espacio flexible del menú", "Espace flexible du menu"],
         "Banner height" => ["Altura del encabezado", "Hauteur du bandeau"],
         "Skip to content" => ["Saltar al contenido", "Aller au contenu"],
+        "Close" => ["Cerrar", "Fermer"],
         "Languages" => ["Idiomas", "Langues"],
         "Search" => ["Buscar", "Rechercher"],
         "Public downloads" => ["Descargas públicas", "Téléchargements publics"],
@@ -767,6 +1086,146 @@ pub fn tr<'a>(lang: &str, value: &'a str) -> &'a str {
             "Aucune modification publiée sur cette page.",
         ],
         "Older changes" => ["Cambios anteriores", "Modifications antérieures"],
+        "Internal link" => ["Enlace interno", "Lien interne"],
+        "Metadata or other languages" => {
+            ["Metadatos u otros idiomas", "Métadonnées ou autres langues"]
+        }
+        "same account" => ["misma cuenta", "même compte"],
+        "Amended" => ["Modificación", "Modification"],
+        "View current page" => ["Ver la página actual", "Voir la page actuelle"],
+        "View current version" => ["Ver la versión actual", "Voir la version actuelle"],
+        "View changes" => ["Ver los cambios", "Voir les modifications"],
+        "Technical details" => ["Detalles técnicos", "Détails techniques"],
+        "Publication" => ["Publicación", "Publication"],
+        "Revision" => ["Revisión", "Révision"],
+        "Object type" => ["Tipo de objeto", "Type d’objet"],
+        "Object identifier" => ["Identificador del objeto", "Identifiant de l’objet"],
+        "Withdrawn resource" => ["Recurso retirado", "Ressource retirée"],
+        "Verify current document" => [
+            "Verificar el documento actual",
+            "Vérifier le document actuel",
+        ],
+        "Homepage" => ["Página de inicio", "Page d’accueil"],
+        "Page address" => ["Dirección de la página", "Adresse de la page"],
+        "Description" => ["Descripción", "Description"],
+        "Image" => ["Imagen", "Image"],
+        "Alternative text" => ["Texto alternativo", "Texte de remplacement"],
+        "Transcription" => ["Transcripción", "Transcription"],
+        "Position" => ["Posición", "Position"],
+        "Record field" => ["Campo del registro", "Champ de la fiche"],
+        "File" => ["Archivo", "Fichier"],
+        "Document file" => ["Archivo del documento", "Fichier du document"],
+        "Link text" => ["Texto del enlace", "Texte du lien"],
+        "Link destination" => ["Destino del enlace", "Destination du lien"],
+        "Page section" => ["Sección de la página", "Section de page"],
+        "Heading" => ["Encabezado", "Titre de section"],
+        "Paragraph" => ["Párrafo", "Paragraphe"],
+        "Accessible name" => ["Nombre accesible", "Nom accessible"],
+        "Unchanged content" => ["Contenido sin cambios", "Contenu inchangé"],
+        "Changed regions" => ["Secciones modificadas", "Passages modifiés"],
+        "Show changes first" => [
+            "Mostrar primero los cambios",
+            "Afficher les modifications en premier",
+        ],
+        "Show complete comparison" => [
+            "Mostrar la comparación completa",
+            "Afficher la comparaison complète",
+        ],
+        "No visible change in this language. See the technical comparison for other changes." => [
+            "No hay cambios visibles en este idioma. Consulte la comparación técnica para ver otros cambios.",
+            "Aucune modification visible dans cette langue. Consultez la comparaison technique pour voir les autres changements.",
+        ],
+        "Jump to first change" => ["Ir al primer cambio", "Aller à la première modification"],
+        "Change" => ["Cambio", "Modification"],
+        "Large comparison. The entire changed span is shown as one replacement." => [
+            "Comparación extensa. Todo el tramo modificado se muestra como una sola sustitución.",
+            "Comparaison volumineuse. Tout le passage modifié est présenté en un seul remplacement.",
+        ],
+        "Reordered content" => ["Contenido reordenado", "Contenu réorganisé"],
+        "Addition" => ["Adición", "Ajout"],
+        "Removal" => ["Eliminación", "Suppression"],
+        "Document replaced" => ["Documento reemplazado", "Document remplacé"],
+        "Edit" => ["Edición", "Révision"],
+        "Previous change" => ["Cambio anterior", "Modification précédente"],
+        "Next change" => ["Cambio siguiente", "Modification suivante"],
+        "Technical comparison" => ["Comparación técnica", "Comparaison technique"],
+        "The publisher could not verify the checkpoint. Check the key, signature and event digest independently." => {
+            [
+                "El editor no pudo verificar el punto de control. Compruebe la clave, la firma y el resumen del evento por su cuenta.",
+                "L’éditeur n’a pas pu vérifier le point de contrôle. Vérifiez vous-même la clé, la signature et l’empreinte de l’événement.",
+            ]
+        }
+        "Signing disabled." => ["Firma desactivada.", "Signature désactivée."],
+        "There are no signed checkpoints for this site." => [
+            "Este sitio no tiene puntos de control firmados.",
+            "Ce site n’a aucun point de contrôle signé.",
+        ],
+        "Operator of the publisher’s own witness" => [
+            "Operador del testigo propio del editor",
+            "Responsable du témoin de l’éditeur",
+        ],
+        "Signing enabled" => ["Firma activada", "Signature activée"],
+        "Signing began" => ["Inicio de la firma", "Début de la signature"],
+        "Earlier publications predate signing and are outside its coverage." => [
+            "Las publicaciones anteriores al inicio de la firma quedan fuera de su cobertura.",
+            "La signature ne couvre pas les publications antérieures à son activation.",
+        ],
+        "Latest checkpoint" => ["Último punto de control", "Dernier point de contrôle"],
+        "Signature checked by this publisher at" => [
+            "Firma verificada por este editor el",
+            "Signature vérifiée par cet éditeur le",
+        ],
+        "Public key and verification files" => [
+            "Clave pública y archivos de verificación",
+            "Clé publique et fichiers de vérification",
+        ],
+        "Event digest" => ["Resumen del evento", "Empreinte de l’événement"],
+        "Publication integrity" => [
+            "Integridad de las publicaciones",
+            "Intégrité des publications",
+        ],
+        "Publication times come from the publisher. A signature alone cannot establish when a witness saw a publication." => {
+            [
+                "El editor indica la hora de publicación. La firma por sí sola no establece cuándo un testigo vio la publicación.",
+                "L’heure de publication est fournie par l’éditeur. La signature seule ne permet pas de savoir quand un témoin a vu la publication.",
+            ]
+        }
+        "Independent observation is unknown. Witnesses can keep their own records without reporting back." => {
+            [
+                "Se desconoce si hubo observación independiente. Los testigos pueden conservar sus propios registros sin informar al editor.",
+                "On ignore si des témoins indépendants ont observé la publication. Ils peuvent conserver leurs propres dossiers sans en aviser l’éditeur.",
+            ]
+        }
+        "Verify this publication independently" => [
+            "Verificar esta publicación de forma independiente",
+            "Vérifier cette publication de façon indépendante",
+        ],
+        "For signed sites, use Rust and OpenSSL with ML-DSA-87 support. Review the source before building. Replace HOST with the site host. Obtain the municipality ID, chain ID and key fingerprint from the signed head and confirm them separately. Use a new local database. No account is required." => {
+            [
+                "Para sitios con firma, use Rust y OpenSSL con soporte para ML-DSA-87. Revise el código fuente antes de compilarlo. Sustituya HOST por el nombre del servidor. Obtenga de la cabecera firmada los identificadores del municipio y de la cadena y la huella de la clave. Confírmelos por otro medio. Use una base de datos local nueva. No necesita una cuenta.",
+                "Pour les sites qui signent leurs publications, utilisez Rust et OpenSSL avec prise en charge de ML-DSA-87. Examinez le code source avant de le compiler. Remplacez HOST par le nom d’hôte du site. Relevez les identifiants de la municipalité et de la chaîne ainsi que l’empreinte de la clé dans l’en-tête signé. Confirmez-les par une autre voie. Utilisez une nouvelle base de données locale. Aucun compte requis.",
+            ]
+        }
+        "Use the checkpoint number for SEQUENCE. Compare the digest with your own copy. A local signature check cannot establish independent observation or the completeness of the historical record." => {
+            [
+                "Sustituya SEQUENCE por el número del punto de control. Compare el resumen con su copia. Verificar la firma localmente no demuestra que hubo observación independiente ni que el historial esté completo.",
+                "Remplacez SEQUENCE par le numéro du point de contrôle. Comparez l’empreinte avec votre copie. Une vérification locale de la signature ne prouve ni l’observation indépendante ni l’exhaustivité de l’historique.",
+            ]
+        }
+        "Audit protocol (English)" => [
+            "Protocolo de auditoría (inglés)",
+            "Protocole d’audit (anglais)",
+        ],
+        "Download matching witness source (TAR)" => [
+            "Descargar el código fuente del testigo para esta versión (TAR)",
+            "Télécharger le code source du témoin pour cette version (TAR)",
+        ],
+        "Witness software" => ["Software de testigo", "Logiciel témoin"],
+        "Unsigned publication" => ["Publicación sin firma", "Publication non signée"],
+        "Signed publication" => ["Publicación firmada", "Publication signée"],
+        "Signature references" => ["Referencias de la firma", "Références de signature"],
+        "Signed checkpoint" => ["Punto de control firmado", "Point de contrôle signé"],
+        "Audit event" => ["Evento de auditoría", "Événement d’audit"],
         "View change" => ["Ver el cambio", "Voir la modification"],
         "Published change" => ["Cambio publicado", "Modification publiée"],
         "Before" => ["Antes", "Avant"],
@@ -800,6 +1259,7 @@ pub fn tr<'a>(lang: &str, value: &'a str) -> &'a str {
         "No" => ["No", "Non"],
         "Submit" => ["Enviar", "Envoyer"],
         "Received" => ["Recibido", "Reçu"],
+        "Search documents" => ["Buscar documentos", "Rechercher des documents"],
         "Search this widget" => [
             "Buscar en este componente",
             "Rechercher dans cette rubrique",
@@ -899,22 +1359,44 @@ fn weather_html(conn: &Connection, zip: &str, lang: &str) -> Result<String> {
     Ok(out)
 }
 
+async fn alias(app: App, uri: Uri, Query(query): Query<PageQuery>) -> Web<Response> {
+    let path = uri.path();
+    if path.starts_with("/sitemap-") && path.ends_with(".xml") {
+        return crate::publication::sitemap_part(app, path[1..].to_owned()).await;
+    }
+    if !path.ends_with(".html") {
+        return Err(Error::missing("Page not found"));
+    }
+    let mut conn = app.store.read()?;
+    let tx = conn.transaction().map_err(anyhow::Error::from)?;
+    let site = Site::for_request(&tx, &app)?;
+    for (id, page) in &site.pages {
+        if let Some(meta) = &page.presentation
+            && let Some((lang, _)) = meta.paths.iter().find(|(_, p)| *p == path)
+        {
+            return page_html(&tx, &site, page, site.lang(Some(lang)), path, &query)
+                .map(|html| traffic::mark(html, id, "page"));
+        }
+    }
+    Err(Error::missing("Page not found"))
+}
+
 async fn home(app: App, Query(query): Query<PageQuery>) -> Web<Response> {
     let mut conn = app.store.read()?;
     let tx = conn.transaction().map_err(anyhow::Error::from)?;
-    let site = Site::for_store(&tx, &app.store)?;
+    let site = Site::for_request(&tx, &app)?;
     let lang = site.lang(query.lang.as_deref());
-    let page = site
+    let Some((id, page)) = site
         .settings
         .home
         .as_ref()
-        .and_then(|id| site.pages.get(id));
-    let Some(page) = page else {
+        .and_then(|id| site.pages.get_key_value(id))
+    else {
         return Ok(
             themed_template(&site, lang, "Home", "/", String::new(), None, false).into_response(),
         );
     };
-    page_html(&tx, &site, page, lang, "/", &query)
+    page_html(&tx, &site, page, lang, "/", &query).map(|html| traffic::mark(html, id, "page"))
 }
 
 async fn page(
@@ -925,7 +1407,7 @@ async fn page(
 ) -> Web<Response> {
     let mut conn = app.store.read()?;
     let tx = conn.transaction().map_err(anyhow::Error::from)?;
-    let site = Site::for_store(&tx, &app.store)?;
+    let site = Site::for_request(&tx, &app)?;
     let (id, page) = site
         .pages
         .iter()
@@ -939,6 +1421,7 @@ async fn page(
     }
     let lang = site.lang(query.lang.as_deref());
     page_html(&tx, &site, page, lang, &format!("/pages/{slug}"), &query)
+        .map(|html| traffic::mark(html, id, "page"))
 }
 
 fn page_html(
@@ -953,6 +1436,94 @@ fn page_html(
         crate::validators::widgets(html.into_response(), page.rows.iter().flatten())
     };
     let (title, _) = model::localized(&page.title, lang, &site.settings.default_language);
+    if page.presentation.is_some()
+        || site.settings.design_language.sovereignty
+        || crate::layout::nodes(page).next().is_some()
+    {
+        let mut frame = Frame {
+            utility: false,
+            page,
+            before: String::new(),
+            after: String::new(),
+        };
+        let mut body = String::new();
+        let mut slots = BTreeMap::new();
+        let placed: BTreeSet<_> = crate::layout::nodes(page)
+            .filter(|b| b.kind == "widget")
+            .map(|b| b.target.as_str())
+            .collect();
+        for widget in page
+            .rows
+            .iter()
+            .flatten()
+            .filter(|w| !matches!(w.body, WidgetBody::Layout { .. }))
+        {
+            let content = widget_html(conn, site, widget, lang, query, false)?;
+            let id = widget.placement_id();
+            let html = if content.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    r#"<section class="layout-widget" id="widget-{id}"{}>{content}</section>"#,
+                    site.font(widget)
+                )
+            };
+            slots.insert(id.to_owned(), html);
+        }
+        let render = crate::layout::Render {
+            utility_route: None,
+            site,
+            page,
+            lang,
+            slots: &slots,
+        };
+        let has_heading = crate::layout::nodes(page).any(|n| n.kind == "title");
+        if !has_heading {
+            let _ = write!(body, r#"<h1 class="visually-hidden">{}</h1>"#, esc(title));
+        }
+        for row in &page.rows {
+            let mut parts = Vec::new();
+            for widget in row {
+                let id = widget.placement_id();
+                if let WidgetBody::Layout { block } = &widget.body {
+                    let mut html = render.render(block, id)?;
+                    let font = site.font(widget);
+                    if !font.is_empty() {
+                        html = format!(r#"<div class="layout-font"{font}>{html}</div>"#);
+                    }
+                    match block.region.as_str() {
+                        "before" => frame.before.push_str(&html),
+                        "after" => frame.after.push_str(&html),
+                        _ => parts.push(html),
+                    }
+                } else if !placed.contains(id)
+                    && let Some(html) = slots.get(id)
+                {
+                    parts.push(html.clone());
+                }
+            }
+            if parts.len() > 1 {
+                let _ = write!(
+                    body,
+                    r#"<div data-columns style="--tracks:repeat({},minmax(0,1fr))">{}</div>"#,
+                    parts.len(),
+                    parts.concat()
+                );
+            } else {
+                body.push_str(&parts.concat());
+            }
+        }
+        return Ok(rendered(framed_template(
+            site,
+            lang,
+            title,
+            path,
+            body,
+            page.background.as_deref(),
+            true,
+            Some(frame),
+        )));
+    }
     let mut banners = String::new();
     let mut rows = String::new();
     for row in &page.rows {
@@ -1001,14 +1572,24 @@ fn page_html(
 async fn widget(app: App, Path(id): Path<String>, Query(query): Query<PageQuery>) -> Web<Response> {
     let mut conn = app.store.read()?;
     let tx = conn.transaction().map_err(anyhow::Error::from)?;
-    let site = Site::for_store(&tx, &app.store)?;
+    let site = Site::for_request(&tx, &app)?;
     let (page, widget) = site
         .widget_with_page(&id)
         .ok_or_else(|| Error::missing("Widget not found"))?;
     let lang = site.lang(query.lang.as_deref());
+    if matches!(widget.body, WidgetBody::Layout { .. }) {
+        return page_html(&tx, &site, page, lang, &format!("/widgets/{id}"), &query);
+    }
     let (title, _) = model::localized(&widget.title, lang, &site.settings.default_language);
     let title = if title.is_empty() {
         widget.body.kind()
+    } else {
+        title
+    };
+    let named;
+    let title = if matches!(widget.body, WidgetBody::Traffic { .. }) {
+        named = traffic_title(&site, widget, lang);
+        named.as_str()
     } else {
         title
     };
@@ -1103,12 +1684,12 @@ fn write_link(out: &mut String, site: &Site, item: &Link, lang: &str, divider: &
     true
 }
 
-fn scoped_search(path: &str, lang: &str, q: &str) -> String {
+fn scoped_search(site: &Site, path: &str, lang: &str, q: &str) -> String {
     let scope = path.strip_prefix("/widgets/");
-    search_form(lang, q, scope)
+    search_form(site, lang, q, scope)
 }
 
-fn search_form(lang: &str, q: &str, scope: Option<&str>) -> String {
+fn search_form(site: &Site, lang: &str, q: &str, scope: Option<&str>) -> String {
     let search = tr(lang, "Search");
     let scope_input = scope
         .map(|scope| {
@@ -1118,7 +1699,12 @@ fn search_form(lang: &str, q: &str, scope: Option<&str>) -> String {
             )
         })
         .unwrap_or_default();
-    let label = if scope.is_some() {
+    let label = if scope
+        .and_then(|id| site.widget(id))
+        .is_some_and(|w| matches!(w.body, WidgetBody::Documents))
+    {
+        tr(lang, "Search documents")
+    } else if scope.is_some() {
         tr(lang, "Search this widget")
     } else {
         search
@@ -1128,6 +1714,23 @@ fn search_form(lang: &str, q: &str, scope: Option<&str>) -> String {
         esc(lang),
         esc(q)
     )
+}
+
+fn traffic_title(site: &Site, widget: &Widget, lang: &str) -> String {
+    let default = &site.settings.default_language;
+    let name = site
+        .traffic_hostname
+        .as_deref()
+        .unwrap_or_else(|| model::localized(&site.settings.name, lang, default).0);
+    let (title, actual) = model::localized(&widget.title, lang, default);
+    if title.is_empty()
+        || title == tr(actual, "Traffic on this site")
+        || title == tr(actual, "Traffic")
+    {
+        format!("{} {name}", tr(lang, "Traffic on"))
+    } else {
+        format!("{title} · {name}")
+    }
 }
 
 fn widget_html(
@@ -1145,11 +1748,16 @@ fn widget_html(
     };
     let path = format!("/widgets/{}", widget.id);
     let mut out = String::new();
-    let heading = label(site, &widget.title, lang);
+    let heading = if matches!(widget.body, WidgetBody::Traffic { .. }) {
+        esc(&traffic_title(site, widget, lang))
+    } else {
+        label(site, &widget.title, lang)
+    };
     if !detail && !heading.is_empty() && !matches!(widget.body, WidgetBody::Banner { .. }) {
         let _ = write!(out, "<h2>{heading}</h2>");
     }
     match &widget.body {
+        WidgetBody::Layout { .. } => anyhow::bail!("Layout needs a page"),
         WidgetBody::Banner {
             text,
             image,
@@ -1176,7 +1784,7 @@ fn widget_html(
                 );
             }
             if *search {
-                out.push_str(&search_form(lang, q, None));
+                out.push_str(&search_form(site, lang, q, None));
             }
             out.push_str("</div>");
             if let Some(image) = image {
@@ -1393,7 +2001,7 @@ fn widget_html(
             }
         }
         WidgetBody::Documents => {
-            out.push_str(&scoped_search(&path, lang, q));
+            out.push_str(&scoped_search(site, &path, lang, q));
             let mut records = conn.prepare(
                 "SELECT id, value FROM objects WHERE kind='document' AND EXISTS (SELECT 1 FROM json_each(json_extract(objects.value,'$.viewers')) WHERE value=?1) ORDER BY json_extract(value,'$.date') DESC, id",
             )?;
@@ -1415,7 +2023,7 @@ fn widget_html(
             out.push_str(&download_links(&widget.id, lang));
         }
         WidgetBody::Records { fields } | WidgetBody::Calendar { fields } => {
-            out.push_str(&scoped_search(&path, lang, q));
+            out.push_str(&scoped_search(site, &path, lang, q));
             let calendar = matches!(widget.body, WidgetBody::Calendar { .. });
             if calendar
                 && crate::calendar::month::render(
@@ -1427,8 +2035,10 @@ fn widget_html(
                 return Ok(out);
             }
             let order = if calendar { "ASC" } else { "DESC" };
-            let mut rows = conn.prepare(&format!("SELECT id,value FROM objects WHERE kind='record' AND json_extract(value, '$.widget')=?1 ORDER BY json_extract(value,'$.date') {order},json_extract(value,'$.occurred_time') {order},id"))?;
-            let mut records = rows.query([&widget.id])?;
+            let mut rows = conn.prepare(&format!("SELECT id,value FROM objects WHERE kind='record' AND json_extract(value,'$.widget') IN (SELECT value FROM json_each(?1)) ORDER BY json_extract(value,'$.date') {order},json_extract(value,'$.occurred_time') {order},id"))?;
+            let mut records = rows.query([
+                serde_json::to_string(widget.record_sources()).map_err(anyhow::Error::from)?
+            ])?;
             let _ = write!(
                 out,
                 "<div class=\"table-wrap\" tabindex=\"0\" role=\"region\" aria-label=\"{}\"><table>",
@@ -1444,6 +2054,9 @@ fn widget_html(
                 "<th scope=\"col\">{}</th>",
                 tr(lang, "Date and time (local)")
             );
+            if widget.calendar_sources.len() > 1 {
+                let _ = write!(out, "<th scope=\"col\">{}</th>", tr(lang, "Calendar"));
+            }
             for field in fields {
                 let _ = write!(
                     out,
@@ -1469,6 +2082,17 @@ fn widget_html(
                     }
                 );
                 let _ = write!(out, "<td>{}</td>", occurrence(&value));
+                if widget.calendar_sources.len() > 1 {
+                    let _ = write!(
+                        out,
+                        "<td>{}</td>",
+                        site.settings
+                            .calendars
+                            .get(&value.widget)
+                            .map(|name| label(site, name, lang))
+                            .unwrap_or_default()
+                    );
+                }
                 for field in fields {
                     let _ = write!(
                         out,
@@ -1539,7 +2163,7 @@ fn widget_html(
         }
         WidgetBody::Ordinances => {
             let outline = Outline::load(conn, &widget.id)?;
-            out.push_str(&search_form(lang, q, Some(&widget.id)));
+            out.push_str(&search_form(site, lang, q, Some(&widget.id)));
             let _ = write!(
                 out,
                 "<p><a href=\"{}\">{}</a></p>",
@@ -1554,7 +2178,18 @@ fn widget_html(
                 let _ = write!(out, "<p>{}</p>", tr(lang, "No results"));
             }
         }
-        WidgetBody::Search => out.push_str(&scoped_search("/search", lang, q)),
+        WidgetBody::Traffic { text, sample } => {
+            out.push_str(&localized_lines(site, text, lang));
+            out.push_str(&traffic::render(
+                conn,
+                site,
+                lang,
+                widget.placement_id(),
+                &query.views,
+                *sample,
+            )?);
+        }
+        WidgetBody::Search => out.push_str(&scoped_search(site, "/search", lang, q)),
         WidgetBody::CitizenAccount => {
             let _ = write!(
                 out,
@@ -1667,7 +2302,13 @@ pub(crate) fn record_match(record: &Record, site: &Site, lang: &str, query: &str
         .filter_map(|value| model::record_text_in(value, lang, &site.settings.default_language))
         .collect();
     (title.is_some() || !texts.is_empty())
-        && (record.occurrence().contains(query)
+        && (site
+            .settings
+            .calendars
+            .get(&record.widget)
+            .and_then(|name| model::exact_text(name, lang))
+            .is_some_and(|name| name.to_lowercase().contains(query))
+            || record.occurrence().contains(query)
             || title
                 .into_iter()
                 .chain(texts)
@@ -1773,14 +2414,22 @@ async fn document(app: App, Path(id): Path<String>, Query(query): Query<Search>)
         );
     }
     if !text.trim().is_empty() {
-        let _ = write!(
-            body,
-            "<section lang=\"{}\" dir=\"auto\"><h2 lang=\"{}\">{}</h2>{}</section>",
-            esc(actual),
-            esc(lang),
-            tr(lang, "Readable text"),
-            lines(text)
-        );
+        let readable = doc
+            .markdown_transcripts
+            .get(actual)
+            .and_then(|links| transcript::markdown(text, links, lang))
+            .unwrap_or_else(|| lines(text));
+        let _ = write!(body, "<section lang=\"{}\" dir=\"auto\">", esc(actual));
+        if !readable.starts_with("<h2>") {
+            let _ = write!(
+                body,
+                "<h2 lang=\"{}\">{}</h2>",
+                esc(lang),
+                tr(lang, "Readable text")
+            );
+        }
+        body.push_str(&readable);
+        body.push_str("</section>");
     }
     body.push_str(&crate::citizen::document_link(
         &id,
@@ -1790,7 +2439,11 @@ async fn document(app: App, Path(id): Path<String>, Query(query): Query<Search>)
             .unwrap_or(if text.trim().is_empty() { lang } else { actual }),
     ));
     body.push_str("</article>");
-    Ok(template(&site, lang, title, &format!("/documents/{id}"), body).into_response())
+    Ok(traffic::mark(
+        template(&site, lang, title, &format!("/documents/{id}"), body),
+        &id,
+        "document",
+    ))
 }
 
 fn lookup_document(conn: &Connection, site: &Site, id: &str) -> Web<Document> {
@@ -2028,7 +2681,7 @@ async fn record(
         .ok_or_else(|| Error::missing("Record not found"))?
         .decode("record")?;
     let widget = site
-        .widget(&item.widget)
+        .record_viewer(&item.widget)
         .ok_or_else(|| Error::missing("Record not found"))?;
     let (WidgetBody::Records { fields } | WidgetBody::Calendar { fields }) = &widget.body else {
         return Err(Error::missing("Record not found"));
@@ -2046,6 +2699,14 @@ async fn record(
             String::new()
         }
     );
+    if let Some(name) = site.settings.calendars.get(&item.widget) {
+        let _ = write!(
+            body,
+            "<dt>{}</dt><dd>{}</dd>",
+            tr(lang, "Calendar"),
+            label(&site, name, lang)
+        );
+    }
     for field in fields {
         let _ = write!(
             body,
@@ -2183,33 +2844,28 @@ async fn original(
     headers: HeaderMap,
     head: Option<axum::Extension<crate::Head>>,
 ) -> Web<Response> {
-    let (snapshot, doc, info) = {
+    let (snapshot, doc, row, info) = {
         let conn = app.store.read()?;
         conn.execute_batch("BEGIN").map_err(anyhow::Error::from)?;
         let site = Site::for_store(&conn, &app.store)?;
         let doc = lookup_document(&conn, &site, &id)?;
-        let (_, info) = store::asset_info(&conn, &doc.asset)?;
-        (conn, doc, info)
+        let (row, info) = store::asset_info(&conn, &doc.asset)?;
+        (conn, doc, row, info)
     };
-    let tag = format!("\"{}\"", doc.asset);
-    if head.is_some() || crate::read_precondition(&headers, &tag).is_some() {
-        return asset_response(
-            axum::body::Body::empty(),
-            &doc.asset,
-            &info.mime,
-            info.size,
+    let response = if info.mime == "application/pdf" && !info.lepton {
+        pdf::original(snapshot, row, doc, info.size, headers, head.is_some()).await?
+    } else {
+        stream_asset(
+            app.image_cache,
+            snapshot,
+            doc.asset,
+            info,
             Some(&doc.filename),
-        );
-    }
-    stream_asset(
-        app.image_cache,
-        snapshot,
-        doc.asset,
-        info,
-        Some(&doc.filename),
-        crate::image_delivery::bypass_insert(query.as_deref()),
-    )
-    .await
+            crate::image_delivery::bypass_insert(query.as_deref()),
+        )
+        .await?
+    };
+    Ok(traffic::mark(response, &id, "original"))
 }
 
 async fn media(app: App, Path(digest): Path<String>, RawQuery(query): RawQuery) -> Web<Response> {
@@ -2305,6 +2961,7 @@ fn media_type(store: &crate::store::Store, digest: &str) -> Web<String> {
             .values()
             .flat_map(|page| page.rows.iter().flatten())
             .any(|widget| widget.body.image_assets().any(|asset| asset == digest));
+        // Published media and whole-site exports are shared by all hosts.
         let mut published = content
             || site.settings.active_emergency().is_some_and(|emergency| {
                 emergency.images.iter().any(|image| image.asset == digest)
@@ -2332,6 +2989,50 @@ fn media_type(store: &crate::store::Store, digest: &str) -> Web<String> {
     Err(Error::missing("Image not found"))
 }
 
+fn result_metadata(meta: &crate::search::Metadata, lang: &str, site: &Site) -> String {
+    use chrono::Datelike;
+    let mut parts = vec![tr(lang, meta.kind).to_owned()];
+    if !meta.source.is_empty() {
+        parts.push(esc(&meta.source));
+    }
+    if let Ok(day) = meta.date.parse::<chrono::NaiveDate>() {
+        let month = crate::calendar::month::names(lang).0[day.month0() as usize];
+        let locale = lang.split('-').next();
+        let mut date = match locale {
+            Some("es") => format!(
+                "{} de {} de {}",
+                day.day(),
+                month.to_lowercase(),
+                day.year()
+            ),
+            Some("fr") => format!("{} {} {}", day.day(), month.to_lowercase(), day.year()),
+            _ => format!("{month} {}, {}", day.day(), day.year()),
+        };
+        let mut iso = meta.date.clone();
+        if let Some(time) = meta
+            .time
+            .as_deref()
+            .and_then(|t| chrono::NaiveTime::parse_from_str(t, "%H:%M").ok())
+        {
+            let fmt = match locale {
+                Some("es") => ", %H:%M",
+                Some("fr") => " à %H h %M",
+                _ => ", %-I:%M %p",
+            };
+            date.push_str(&time.format(fmt).to_string());
+            iso.push_str(&time.format("T%H:%M").to_string());
+        }
+        parts.push(format!(r#"<time datetime="{iso}">{date}</time>"#));
+    } else if let Some(utc) = &meta.published {
+        parts.push(format!(
+            "{} {}",
+            tr(lang, "Published"),
+            crate::history::time(utc, site.settings.calendar_time_zone.as_deref(), lang)
+        ));
+    }
+    parts.join(" · ")
+}
+
 async fn search(app: App, Query(query): Query<Search>) -> Web<Html<String>> {
     let site = Site::for_store(&app.store.read()?, &app.store)?;
     let lang = site.lang(query.lang.as_deref());
@@ -2351,17 +3052,25 @@ async fn search(app: App, Query(query): Query<Search>) -> Web<Html<String>> {
     let title = tr(lang, "Search");
     let mut body = format!(
         "<h1>{title}</h1>{}",
-        search_form(lang, question, scope.as_deref())
+        search_form(&site, lang, question, scope.as_deref())
     );
     if !question.is_empty() {
         let mut items = String::new();
         for hit in results {
+            let metadata = hit
+                .metadata
+                .as_ref()
+                .map(|meta| result_metadata(meta, lang, &site));
             let _ = write!(
                 items,
-                "<li><a href=\"{}\">{}</a>",
+                "<li><a href=\"{}\">{}",
                 esc(&local_url(&hit.url, lang)),
                 esc(&hit.title)
             );
+            if let Some(meta) = metadata {
+                let _ = write!(items, r#"<span class="result-metadata">{meta}</span>"#);
+            }
+            items.push_str("</a>");
             if !hit.snippet.is_empty() {
                 let _ = write!(items, "<p>{}</p>", esc(&hit.snippet));
             }
@@ -2369,7 +3078,18 @@ async fn search(app: App, Query(query): Query<Search>) -> Web<Html<String>> {
         }
         show_list(&mut body, items, lang);
     }
-    Ok(template(&site, lang, title, "/search", body))
+    let mut params = url::form_urlencoded::Serializer::new(String::new());
+    params.append_pair("q", question);
+    if let Some(scope) = scope {
+        params.append_pair("scope", &scope);
+    }
+    Ok(template(
+        &site,
+        lang,
+        title,
+        &format!("/search?{}", params.finish()),
+        body,
+    ))
 }
 
 async fn submit(

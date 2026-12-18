@@ -1,3 +1,4 @@
+import { layoutEditor, newBlock, presets, walkBlocks } from "./layout-editor.js";
 import { compose } from "./editor.src.js";
 import { contrast, defaultBackground, defaultPalette, pageContrastIssue, pageInk } from "./design-language.js";
 import { imageSizer } from "./image-sizing.js";
@@ -195,8 +196,10 @@ function contentPermissions() {
   const owners = new Map();
   for (const [page, value] of [...data.pages.map(({ id, value }) => [id, value]), ...pages()]) {
     for (const widget of value.rows.flat()) {
-      if (!owners.has(widget.id)) owners.set(widget.id, new Set());
-      owners.get(widget.id).add(page);
+      for (const id of widget.calendar_sources?.length ? widget.calendar_sources : [widget.id]) {
+        if (!owners.has(id)) owners.set(id, new Set());
+        owners.get(id).add(page);
+      }
     }
   }
   const original = Object.fromEntries(Object.entries(resourceLists).map(([kind, list]) =>
@@ -452,10 +455,17 @@ function pageIndex(box) {
   const feedback = report();
   box.append(heading("Pages", null,
     allowed("edit_content", "page", "") ? button("Create page", () => { location.hash = "pages/new"; }, { class: "primary" }) : null));
-  box.append(panel(list(pages().map(([id, page]) => element("li", { class: "row space" },
-    allowed("edit_content", "page", id) ? link(titleOf(page.title), "#pages/" + id) : element("span", {}, titleOf(page.title)),
-    element("span", { class: "muted" }, id === settings().home ? "/" : "/pages/" + page.slug),
-    withdrawButton(allowed, "page", id, page, feedback))))), feedback);
+  const { home, default_language } = settings();
+  const index = list(pages().map(([id, page]) => {
+    const title = titleOf(page.title, default_language);
+    const path = page.presentation?.paths?.[default_language] || (id === home ? "/" : "/pages/" + page.slug);
+    return element("li", {},
+      allowed("edit_content", "page", id) ? link(title, "#pages/" + id) : element("span", {}, title),
+      element("span", { class: "muted" }, path),
+      withdrawButton(allowed, "page", id, page, feedback));
+  }));
+  index.classList.add("page-index");
+  box.append(panel(index), feedback);
 }
 
 function localeControl(language, callback) {
@@ -489,12 +499,16 @@ function localizedField(label, object, lang, options = {}) {
 }
 
 const kinds = {
-  content: "Content", banner: "Banner", menu: "Menu", documents: "Document viewer", ordinances: "Ordinances", records: "Record viewer",
-  calendar: "Calendar", blog: "Blog", notice: "Notice", contact: "Contact card", form: "Form", search: "Search", weather: "Weather", embed: "External embed", citizen_account: "Log in / create account",
+  layout: "Layout", content: "Content", banner: "Banner", menu: "Menu", documents: "Document viewer", ordinances: "Ordinances", records: "Record viewer",
+  calendar: "Calendar", traffic: "Traffic", blog: "Blog", notice: "Notice", contact: "Contact card", form: "Form", search: "Search", weather: "Weather", embed: "External embed", citizen_account: "Log in / create account",
   service_guide: "Service Guide",
 };
 
 function blankWidget(type) {
+  if (type.startsWith("layout:")) {
+    const preset=type.split(":")[1];
+    return { id:crypto.randomUUID(), type:"layout", title:{[settings().default_language]:presets[preset]}, block:newBlock(preset,settings().default_language) };
+  }
   return {
     id: crypto.randomUUID(), type, title: {},
     ...({
@@ -502,7 +516,7 @@ function blankWidget(type) {
       banner: { text: {}, image: null, search: false },
       menu: { links: [] },
       records: { fields: [] },
-      calendar: { fields: [] },
+      calendar: { fields: [], calendar_sources: [] },
       blog: { posts: [] },
       notice: { text: {}, starts: "", ends: "" },
       contact: { text: {}, links: [] },
@@ -516,7 +530,8 @@ function blankWidget(type) {
 
 function addWidget(allowBanner = true) {
   return dialog("Add a widget", ({ close, finish }) => {
-    const kind = choose(Object.entries(kinds).filter(([id]) => allowBanner || id !== "banner")
+    const kind = choose([...Object.entries(kinds).filter(([id]) => id !== "layout" && (allowBanner || id !== "banner")),
+      ...Object.entries(presets).map(([id,label])=>["layout:"+id,label])]
       .map(([id, label]) => [id, t(label)]), "content");
     const identities = widgetChoices(settings().default_language);
     const existing = choose(identities.map(item => [item.key, item.label]), identities[0]?.key);
@@ -589,6 +604,13 @@ function openPage(box, currentId) {
         throw new Error(t("This page changed in another tab. Reopen it before saving placement changes."));
       }
     }
+    if (Object.keys(settings().calendars || {}).length) {
+      const existing = new Set(widgets().map(widget => widget.id));
+      if (page.rows.flat().some(widget => widget.type === "calendar" &&
+          !existing.has(widget.id) && !widget.calendar_sources?.length)) {
+        throw new Error(t("Select at least one calendar for each new calendar widget."));
+      }
+    }
     const edits = [{ kind: "page", target: id, value: structuredClone(page) }];
     if (redirects.size) {
       for (const source of linkSources()) {
@@ -625,10 +647,10 @@ function openPage(box, currentId) {
       const tools = row(
         button("Up", () => move(rowIndex, -1), { id: "row-up-" + rowIndex, "aria-label": t("Up") + " " + (rowIndex + 1), disabled: !canMoveTo(rowIndex - 1) }),
         button("Down", () => move(rowIndex, 1), { id: "row-down-" + rowIndex, "aria-label": t("Down") + " " + (rowIndex + 1), disabled: !canMoveTo(rowIndex + 1) }),
-        banner ? null : items.length === 1 ? button("Add beside", async () => {
+        banner ? null : button("Add beside", async () => {
           const item = await addWidget(false);
           if (item) { items.push(item); openWidget(item); }
-        }) : button("Swap widgets", () => {
+        }), items.length > 1 && button("Swap widgets", () => {
           items.reverse();
           rerender("edit-" + placementId(items[0]));
           announce(t("Swap widgets") + " ✓");
@@ -663,7 +685,7 @@ function openPage(box, currentId) {
         mount();
         details.addEventListener("toggle", () => { if (details.isConnected) mount(); });
         return element("article", { class: "widget-card" }, details, row(
-          items.length === 2 ? button("Full width", () => {
+          items.length > 1 ? button("Full width", () => {
             page.rows.splice(rowIndex, 1, ...items.map((item) => [item]));
             rerender("edit-" + placementId(widget));
           }) : null,
@@ -690,9 +712,20 @@ function openPage(box, currentId) {
         keepPage();
       }
     });
+    const metadata=element("details",{},element("summary",{},t("Page template and public addresses")));
+    const template=choose([["municipal","Municipal"],["landing","Landing page"],["article","Article"]], page.presentation?.template||"municipal");
+    const meta=page.presentation || {template:"municipal",paths:{},description:{}};
+    template.onchange=()=>{meta.template=template.value;page.presentation=meta;keepPage();};
+    const address=input({value:meta.paths[lang],placeholder:"/features/example.html",oninput:()=>{
+      if(address.value.trim())meta.paths[lang]=address.value.trim();else delete meta.paths[lang];
+      page.presentation=meta;keepPage();
+    }});
+    const description=localizedField("Page description",meta.description,lang,{multiline:true});
+    description.oninput=()=>{page.presentation=meta;keepPage();};
+    metadata.append(stack(field("Template",template),field("Public path for this language",address),description));
     replace(preview,
       panel(grid(localizedField("Page title", page.title, lang), field("URL slug", slug)),
-        row(localeControl(lang, (language) => { lang = language; rerender(); }), background)),
+        row(localeControl(lang, (language) => { lang = language; rerender(); }), background),metadata),
       content,
       row(button("Add a widget", async () => {
         const item = await addWidget();
@@ -745,6 +778,11 @@ function widgetEditor(widget, lang, editors, page, keepPage, pageId) {
   function paintFont() { paintFontSample(sample, widget.font || inherited); }
   paintFont();
   box.append(grid(field("Font", font), sample));
+  if (widget.type === "layout") {
+    box.append(layoutEditor(widget,page,lang,keepPage,{
+      element,stack,row,field,input,button,choose,localizedField,titleOf,chooseLink,assetDialog,placementId,replace,
+    }));
+  }
   if (widget.type === "banner") {
     const controls = stack();
     function updateBanner() {
@@ -828,13 +866,19 @@ function widgetEditor(widget, lang, editors, page, keepPage, pageId) {
     box.append(menuLayout(widget, keepPage), row(colors, buttonColors, sample), linkEditor(widget.links, lang, keepPage, { icons: true, editHtml }));
   }
   if (widget.type === "contact") box.append(linkEditor(widget.links, lang, keepPage));
-  if (["records", "calendar", "form"].includes(widget.type)) box.append(fieldEditor(widget.fields, lang, keepPage));
+  if (["records", "form"].includes(widget.type)) box.append(fieldEditor(widget.fields, lang, keepPage));
   if (["notice", "contact"].includes(widget.type)) box.append(localizedField("Content", widget.text, lang, { multiline: true }));
   if (widget.type === "notice") {
     box.append(grid(...[["starts", "Starts"], ["ends", "Ends"]].map(([name, label]) => {
       const control = input({ value: widget[name], type: "date", oninput: () => { widget[name] = control.value; } });
       return field(label, control);
     })));
+  }
+  if (widget.type === "traffic") {
+    const example = input({ type: "checkbox", checked: !!widget.sample,
+      onchange: () => { widget.sample = example.checked; keepPage(); } });
+    box.append(localizedField("Introduction", widget.text ||= {}, lang, { multiline: true }),
+      element("label", {}, example, " " + t("Show a separate example week with fictional counts")));
   }
   if (widget.type === "weather") {
     const zip = input({ value: widget.zip, inputmode: "numeric", pattern: "[0-9]{5}",
@@ -852,6 +896,30 @@ function widgetEditor(widget, lang, editors, page, keepPage, pageId) {
       link(t("Documents"), "#documents"));
   }
   if (widget.type === "calendar") {
+    const sources = widget.calendar_sources ||= [];
+    const calendars = Object.entries(settings().calendars || {});
+    const choices = element("fieldset", {}, element("legend", {}, t("Calendars to display")));
+    const ownFields = fieldEditor(widget.fields, lang, keepPage);
+    const legacy = !sources.length && (widget.fields.length || records().some(([, record]) => record.widget === widget.id));
+    const refreshSources = () => {
+      ownFields.style.display = calendars.length && !legacy ? "none" : "";
+      for (const checkbox of choices.querySelectorAll("input")) {
+        checkbox.disabled = !!legacy || (checkbox.checked && sources.length === 1);
+      }
+    };
+    for (const [id, name] of calendars) {
+      const check = input({ type: "checkbox", checked: sources.includes(id), onchange: () => {
+        if (check.checked) sources.push(id);
+        else sources.splice(sources.indexOf(id), 1);
+        refreshSources();
+        keepPage();
+      } });
+      choices.append(element("label", {}, check, " " + titleOf(name)));
+    }
+    if (legacy) choices.append(text(t("This widget owns its events. Add a new widget to display shared calendars.")));
+    else if (!calendars.length) choices.append(text(t("Create shared calendars in Settings to combine events here.")));
+    refreshSources();
+    box.append(choices, ownFields);
     const view = choose([["list", t("Event list")], ["month", t("Month")]], widget.calendar_month_view ? "month" : "list");
     view.addEventListener("change", () => {
       widget.calendar_month_view = view.value === "month";
@@ -1117,6 +1185,10 @@ function linkDestinations(lang, previous, excluded) {
       const label = titleOf(page.title, lang) || page.slug || t("Untitled page");
       return { target: "page:" + id, label, search: page.slug, linkLabel: t("Pages") + " · " + label };
     }).sort(sort)),
+    targets("Sections",editorPages().flatMap(([id,page])=>page.rows.flat().flatMap(widget=>
+      [...walkBlocks(widget.block)].filter(b=>b.anchor).map(b=>({
+        target:"page:"+id+"#"+b.anchor,label:(titleOf(page.title,lang)||page.slug)+" · #"+b.anchor,
+      }))))),
     { id: "widgets", label: t("Widgets"), children: [...types.values()].sort(sort) },
     targets("Documents", documents().map(([id, document]) => {
       const label = titleOf(document.title, lang);
@@ -1138,12 +1210,13 @@ function normalizeTarget(value) {
 }
 
 function validTarget(target) {
+  if (/^(?:page:[0-9a-f-]{36})?#[a-z0-9]+(?:-[a-z0-9]+)*$/.test(target)) return true;
   if (/^(page|widget|placement|document|ordinance_item):[0-9a-f-]{36}$/.test(target)) return true;
   if (/[\u0000-\u001f\\]/.test(target)) return false;
   if (target.startsWith("/") && !target.startsWith("//")) return true;
   try {
     const url = new URL(target);
-    return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) && !url.username && !url.password;
+    return ["http:", "https:", "mailto:", "tel:", "sms:"].includes(url.protocol) && !url.username && !url.password;
   } catch { return false; }
 }
 
@@ -1183,7 +1256,7 @@ function chooseLink(lang, name = "", previous, { image = false, editorialContext
 }
 
 function linkSources() {
-  const owners = new Map(widgetPlacements().map(widget => [widget.id, widget]));
+  const owners = new Map([...widgetPlacements(), ...calendarSources()].map(widget => [widget.id, widget]));
   const revisions = new Map();
   for (const [kind, key] of [["page", "pages"], ["record", "records"], ["ordinance_item", "ordinance_items"]]) {
     for (const item of data[key]) revisions.set(kind + ":" + item.id, item.revision);
@@ -1365,7 +1438,7 @@ function fieldEditor(fields, lang, changed) {
   return wrapper;
 }
 
-function assetDialog(initialLanguage, { imageOnly = false, original, attachToDraft = true, menuIcon = false, documentOcr = false, editorialContext } = {}) {
+function assetDialog(initialLanguage, { imageOnly = false, original, attachToDraft = true, menuIcon = false, imageSource = false, documentOcr = false, editorialContext } = {}) {
   return dialog(imageOnly ? "Insert image" : "Upload", ({ close, finish }) => {
     let lang = initialLanguage;
     let displayWidth = original?.display_width ?? null;
@@ -1377,7 +1450,8 @@ function assetDialog(initialLanguage, { imageOnly = false, original, attachToDra
     const allowUpload = permitted("upload");
     const file = input({ type: "file", accept: imageOnly ? "image/png,image/jpeg,image/webp,image/gif" : "application/pdf,image/png,image/jpeg,image/webp,image/gif" });
     const optimize = input({ type: "checkbox" });
-    const optimizeLabel = element("label", { hidden: true }, optimize, " " + t("Losslessly optimize JPEG for faster loading"));
+    const optimizeLabel = element("label", { hidden: true }, optimize,
+      " " + t("Losslessly optimize as a baseline JPEG with jpegtran. Leave unchecked to keep the file exactly as selected."));
     file.addEventListener("change", async () => {
       const selected = file.files[0];
       optimize.checked = false;
@@ -1445,17 +1519,18 @@ function assetDialog(initialLanguage, { imageOnly = false, original, attachToDra
     upload.addEventListener("click", run(upload, feedback, async () => {
       if (!file.files.length) throw new Error("Choose a file to upload");
       const selected = file.files[0];
+      const optimizeSelected = optimize.checked && !optimizeLabel.hidden;
       if (attachToDraft) await ensureDraft(t("File uploads"));
       const query = new URLSearchParams();
       if (attachToDraft) query.set("draft", active);
-      if (optimize.checked && !optimizeLabel.hidden) query.set("optimize_jpeg", "true");
+      if (optimizeSelected) query.set("optimize_jpeg", "true");
       const result = await api("/api/uploads" + (query.size ? "?" + query : ""), { method: "POST", file: selected });
       refreshSpace();
       if (imageOnly && !result.mime.startsWith("image/")) throw new Error("Choose an image file");
       uploaded = { ...result, filename: selected.name };
       localFile = selected;
       displayWidth = null;
-      accessibility.mode = menuIcon ? "decorative" : uploaded.mime === "application/pdf" ? "checked" : "manual";
+      accessibility.mode = menuIcon || imageSource ? "decorative" : uploaded.mime === "application/pdf" ? "checked" : "manual";
       accessibility.description = {};
       accessibility.transcription = {};
       extractionMessage = "";
@@ -1490,9 +1565,9 @@ function assetDialog(initialLanguage, { imageOnly = false, original, attachToDra
       if (!uploaded) return;
       const pdf = uploaded.mime === "application/pdf";
       options.append(element("p", {}, t("Current file") + " · " + uploaded.filename));
-      if (menuIcon) {
-        options.append(element("img", { class: "menu-icon", src: "/media/" + uploaded.asset, alt: "" }),
-          text(t("The link label describes this icon.")));
+      if (menuIcon || imageSource) {
+        options.append(element("img", { class: imageSource ? "asset-preview" : "menu-icon", src: "/media/" + uploaded.asset, alt: "" }),
+          text(t(imageSource ? "This source uses the main image description." : "The link label describes this icon.")));
         return;
       }
       if (!pdf) {
@@ -1943,15 +2018,24 @@ async function ordinanceDialog(id, existing, widget, parent, outline) {
   }
 }
 
+function calendarSources() {
+  const { calendars, calendar_fields } = settings();
+  return Object.entries(calendars || {}).map(([id, title]) =>
+    ({ id, title, fields: calendar_fields || [], type: "calendar" }));
+}
+
 function recordIndex(box, editId) {
-  const viewers = widgets().filter((widget) => ["records", "calendar"].includes(widget.type));
+  const viewers = widgets().filter(widget => widget.type === "records" ||
+    (widget.type === "calendar" && !widget.calendar_sources?.length));
+  viewers.push(...calendarSources());
   const allowed = contentPermissions();
   const feedback = report();
   const selected = choose([["", "All record widgets"], ...viewers.map((item) => [item.id, titleOf(item.title) || t(kinds[item.type])])], "");
   const items = list();
   const repaint = () => {
     items.replaceChildren(...records().filter(([, value]) => !selected.value || value.widget === selected.value)
-      .map(([id, value]) => element("li", { class: "row space" }, element("span", {}, titleOf(value.title)),
+      .map(([id, value]) => element("li", { class: "row space" }, element("span", {},
+        settings().calendars?.[value.widget] ? [value.date, value.occurred_time, titleOf(settings().calendars[value.widget]), titleOf(value.title)].filter(Boolean).join(" · ") : titleOf(value.title)),
         row(allowed("edit_content", "record", id, value) ? button("Edit", () => recordDialog(id, value, viewers)) : null,
           withdrawButton(allowed, "record", id, value, feedback)))));
     if (!items.children.length) items.append(element("li", {}, "No records"));
@@ -1995,8 +2079,9 @@ function recordDialog(id, existing, viewers, target) {
     const repaint = () => {
       const select = choose(viewers.map((widget) => [widget.id, titleOf(widget.title) || t(kinds[widget.type])]), record.widget);
       select.addEventListener("change", () => {
+        const shared = settings().calendars || {};
+        if (!shared[record.widget] || !shared[select.value]) record.fields = {};
         record.widget = select.value;
-        record.fields = {};
         if (viewers.find((widget) => widget.id === record.widget)?.type !== "calendar") delete record.cancelled;
         repaint();
       });
@@ -2494,13 +2579,27 @@ function designLanguage(box) {
   const palette = structuredClone(current.design_language?.palette ?? defaultPalette);
   const fonts = structuredClone(current.design_language?.fonts ?? {});
   const editable = permitted("design_language");
+  const design={...current.design_language,palette,fonts};
+  const theme=choose([["municipal","Municipal"],["sovereignty","Sovereignty"]],design.sovereignty?"sovereignty":"municipal",{disabled:!editable});
+  const themeOptions=stack();
+  const themeColors={navy:"#182f49",night:"#102338",paper:"#f8f5ec",ink:"#202926",red:"#983b35",pine:"#304f40",gold:"#a4864c",rule:"#c6c1b2",parchment:"#efeadd"};
+  function paintTheme(){
+    replace(themeOptions,design.sovereignty?grid(Object.entries(themeColors).map(([key,color])=>{
+      const picker=input({type:"color",disabled:!editable,value:design.theme_colors?.[key]||color,oninput:()=>{
+        (design.theme_colors||={})[key]=picker.value;keepPalette();
+      }});
+      return field(key,picker);
+    })):null);
+  }
+  theme.onchange=()=>{design.sovereignty=theme.value==="sovereignty";paintTheme();keepPalette();};
+  paintTheme();
   const pairs = stack();
   const feedback = report();
   const keepPalette = trackWorkingValue(pairs, () => ({ kind: "settings", target: "site", editor: "Design Language" }),
-    () => ({ design_language: { palette, fonts } }));
+    () => ({ design_language: design }));
   const save = button("Save to change set", () => {}, { class: "primary" });
   save.addEventListener("click", run(save, feedback, async () => {
-    current.design_language = { palette, fonts };
+    current.design_language = design;
     await saveEdits([{ kind: "settings", target: "site", value: current }], t("Design Language"));
     document.querySelector(".draft-tools")?.replaceWith(draftTools());
   }));
@@ -2548,7 +2647,7 @@ function designLanguage(box) {
     return row(field(label, control), sample);
   });
   paintFonts();
-  box.append(heading("Design Language"), panel(element("h2", {}, t("Fonts")), grid(fontSettings)),
+  box.append(heading("Design Language"), panel(field("Site theme",theme),themeOptions), panel(element("h2", {}, t("Fonts")), grid(fontSettings)),
     panel(element("h2", {}, t("Colors")), pairs, editable ? row(
     button("Add color pair", () => {
       palette.push({ name: "", foreground: "#172d24", background: defaultBackground });
@@ -2877,6 +2976,15 @@ function siteSettings(box) {
       localeControl(lang, (next) => { lang = next; repaint(); }),
       localizedField("Site name", current.name, lang), field("Home page", home),
       field("Calendar time zone", timeZone), timeZoneHelp,
+      element("fieldset", {}, element("legend", {}, t("Shared calendars")),
+        text(t("Create calendars here, enter events in Records, then select calendars in each calendar widget. All shared calendars use the same event fields.")),
+        Object.values(current.calendars || {}).map(name => localizedField("Calendar name", name, lang)),
+        button("Add calendar", () => {
+          (current.calendars ||= {})[crypto.randomUUID()] = {};
+          repaint();
+          keepSettings();
+        }),
+        fieldEditor(current.calendar_fields ||= [], lang, keepSettings)),
       element("label", {}, copyright, " " + t("Show a copyright notice in the footer")),
     ] : null, approvalEditable ? element("label", {}, approval, " " + t("Use a different approver")) : null, metadataEditable ? [
       element("label", {}, metadata, " " + t("Providence")), metadataHelp,

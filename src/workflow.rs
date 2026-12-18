@@ -68,6 +68,7 @@ pub fn bootstrap(store: &Store, username: &str, password: Option<&str>) -> Resul
         slug: "home".into(),
         title: BTreeMap::from([("en".into(), "Home".into())]),
         rows: Vec::new(),
+        presentation: None,
         background: None,
     };
     let settings = Settings {
@@ -646,7 +647,23 @@ fn validate_publication(conn: &Connection, edits: &[Edit], mut settings: Setting
             }
         }
     }
-    widgets::validate_links(conn, &before, &pages, edits)?;
+    for id in settings.calendars.keys() {
+        ensure!(
+            !widgets.contains_key(id.as_str()),
+            "Calendar and widget IDs must be distinct"
+        );
+    }
+    for widget in widgets.values() {
+        ensure!(
+            widget
+                .calendar_sources
+                .iter()
+                .all(|id| settings.calendars.contains_key(id)),
+            "A selected calendar is missing"
+        );
+    }
+    crate::layout::validate_site(&pages)?;
+    widgets::validate_links(conn, &before, &pages, edits, &settings)?;
     ordinance::validate(conn, edits, &widgets)?;
     for edit in edits
         .iter()
@@ -677,8 +694,14 @@ fn validate_publication(conn: &Connection, edits: &[Edit], mut settings: Setting
             }
             "record" => {
                 let record: Record = model::decode(value.clone(), "record")?;
+                if settings.calendars.contains_key(&record.widget) {
+                    ensure!(!record.date.is_empty(), "A calendar record needs a date");
+                    model::verify_values(&settings.calendar_fields, &record.fields)?;
+                    continue;
+                }
                 let widget = widgets
                     .get(record.widget.as_str())
+                    .filter(|widget| widget.calendar_sources.is_empty())
                     .context("Record widget is missing or unpublished")?;
                 match &widget.body {
                     WidgetBody::Records { fields } => {

@@ -1,0 +1,51 @@
+[
+  {
+    "slug": "selectboard", "weekday": "Mon", "name": "Selectboard", "time": "18:00", "place": "Town Hall, upstairs chamber", "chair": "Alma Orpington",
+    "services": "Mondays at six, Alma Orpington opens the floor to the flock. Bring road petitions, budget questions and requests for the town green to Mabel by Thursday. The suggestion box under the sugar maple is a sap bucket.",
+    "topics": [
+      "Replace the town plow’s left wing", "Fund a second bench at the covered bridge", "Renew the grazing lease behind Town Hall", "Move the rooster census to a more reasonable hour", "Repair the bandstand after the contra dance", "Review the price of sand by the peck", "Add a pullout for the bookmobile", "Mark the flood line on the old gristmill", "Set a ceiling on the pie supper subsidy", "Repaint the weather vane in real gold leaf", "Share the grader with North Cluck", "Audit the emergency maple reserve", "Buy folding chairs for town meeting overflow"
+    ]
+  },
+  {
+    "slug": "planning", "weekday": "Tue", "name": "Planning Commission", "time": "18:30", "place": "Grange Hall, map room", "chair": "Ida Brahma",
+    "services": "Tuesday is map night. Pick up parcel maps and leave site sketches at the Grange before lunch. Use a dashed line for a proposed fence and a dotted line for the route your hens already take around it.",
+    "topics": [
+      "Map the ridge trail across three sugar lots", "Allow apartments above the feed store", "Review the setback for a mobile coop", "Restore the old creamery loading dock", "Draw a village green walking loop", "Protect the view from Pie Crust Pass", "Consider a second door for the one-room schoolhouse", "Design a crosswalk for free-range commuters", "Survey the abandoned rail spur", "Rezone the pickle factory for artists", "Reserve space for stalls at the farmers market", "Move the bus shelter above the high-water mark", "Inventory stone walls claimed by both neighbors"
+    ]
+  },
+  {
+    "slug": "water", "weekday": "Wed", "name": "Water Commission", "time": "17:30", "place": "Water Department, 4 Spring Street", "chair": "Nell Dorking",
+    "services": "The Water Department reads meters, tends the village springs and answers billing questions on weekdays from eight until three. Bring your account number to the front counter. Wednesday meetings begin at 5:30. The tap marked Cold dispenses water despite persistent rumors about maple syrup.",
+    "topics": [
+      "Price a new roof for the high reservoir", "Test the public fountain at Chickadee Park", "Compare meter covers for deep snow", "Inspect the Cider Brook crossing", "Extend the spring trail boardwalk", "Map the missing valve near the old dairy", "Add a low drinking bowl for bantams", "Replant the wellhouse windbreak", "Review readings at the curling rink", "Replace the cracked granite trough", "Post the hydrant map in the firehouse", "Budget for a spare pump at Hen Hill", "Investigate the blue ribbon tied to standpipe seven"
+    ]
+  },
+  {
+    "slug": "fire", "weekday": "Thu", "name": "Volunteer Fire Department", "time": "18:00", "place": "Station One, 8 Bell Lane",
+    "services": "Thursday visitors can meet the volunteers, sign up for the pancake crew and see the old hand pumper. Enter through the side door beside the mural. The brass bell is older than the department and louder than the chief’s entire brood.",
+    "topics": [
+      "Engine house open evening", "Junior brigade bell polishing", "Maple pancake crew sign-up", "Meet the station’s adopted hen", "Archive night with the 1912 hand pumper", "Volunteer welcome and gear tour", "Paint a hydrant marker", "Red suspenders quilt circle", "Firehouse supper and pie auction", "Build the department parade float", "Stories from the ice storm", "Station garden work party", "Name the new ladder truck"
+    ]
+  },
+  {
+    "slug": "police", "weekday": "Fri", "name": "Police Department", "time": "10:00", "place": "Village office, 2 Crosswalk Square",
+    "services": "Stop in Friday morning for bicycle registration, lost property and neighborhood questions. Bring a description of whatever wandered off. Saying ‘red comb, strong opinions’ narrowed last week’s search to half the town.",
+    "topics": [
+      "Coffee with Chief Henny", "Bicycle registration and spoke cards", "Lost mittens reunion", "Walk the school crossing with Officer Wattles", "Meet the village foot patrol", "Return of the borrowed snow shovels", "Farm stand parking roundtable", "Neighborhood watch breakfast", "Claim a stray garden gnome", "Tour the old constable’s office", "Covered bridge traffic listening hour", "Parade marshal orientation", "Help reunite a rooster and his owner"
+    ]
+  },
+  {
+    "slug": "roads", "weekday": "Sat", "name": "Road Crew", "time": "09:00", "place": "Town garage, 6 Washboard Road",
+    "services": "Saturday open garage hours are for reporting washouts, missing signs and particularly ambitious potholes. Tell us the nearest mailbox and which direction you were facing. ‘Just past where the barn used to be’ describes six intersections.",
+    "topics": [
+      "Adopt a culvert walk", "Paint the new village signs", "Name a snowplow ballot", "Gravel road question hour", "Count the boards on the covered bridge", "Trailhead cleanup and cider", "Ditch map open house", "Grade the grader’s report card", "Mailbox straightening club", "Review the mud season photo album", "Locate the missing milepost", "Touch a truck and meet the plow hens", "Pothole naming ceremony"
+    ]
+  },
+  {
+    "slug": "town-events", "weekday": "Sun", "name": "Town events", "time": "13:00", "place": "Town green, by the bandstand",
+    "services": "Sunday afternoons belong to the village. Parades leave from the bandstand and loop past the red bridge. Floats line up behind the fiddlers. In rain or sideways snow we move inside the Grange, where the parade makes tighter turns.",
+    "topics": [
+      "Grand March of the Golden Rooster", "Maple creemee social", "Little red hen bread swap", "Contra dance for two left feet", "Chicken hat parade", "Blind cheddar tasting", "Fiddle tunes and feather crafts", "Town green egg-and-spoon relay", "Covered bridge sketch club", "Pie crust crimping bee", "Bantam brass band concert", "Sugarhouse storytellers", "Parade of very small tractors", "Flannel fashion show", "Dairy barn poetry slam", "Quilt airing and tea", "Rooster crow impersonation finals", "Cider doughnut ring toss", "Green Mountain seed swap", "Henhouse harmonies singalong", "Tiny coop architecture fair", "Maple leaf print workshop", "Red barn puppet theater", "Wool sock exchange", "Village history walk", "Egg carton boat regatta"
+    ]
+  }
+]

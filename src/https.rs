@@ -295,6 +295,7 @@ impl VirtualHosts {
         &self,
         tls: TlsStream<impl AsyncRead + AsyncWrite + Unpin + Send + 'static>,
         endpoint: Endpoint,
+        peer: std::net::SocketAddr,
     ) {
         let session = tls.get_ref().1;
         let Some((router, host)) = session
@@ -307,6 +308,10 @@ impl VirtualHosts {
             "HTTPS handshake complete");
         let service = tower::ServiceBuilder::new()
             .layer(Extension(host))
+            .layer(Extension(axum::extract::ConnectInfo(peer)))
+            .layer(Extension(axum::extract::ConnectInfo(
+                crate::traffic::Reads::default(),
+            )))
             .service(router.clone());
         let _ = hyper::server::conn::http1::Builder::new()
             .timer(TokioTimer::new())
@@ -391,7 +396,9 @@ pub async fn serve(
                         let tls = tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(socket)).await;
                         drop(permit);
                         if let Ok(Ok(tls)) = tls {
-                            vhosts.serve(tls, endpoint).await;
+                            if let Ok(peer) = tls.get_ref().0.peer_addr() {
+                                vhosts.serve(tls, endpoint, peer).await;
+                            }
                         }
                     });
                 }
@@ -433,4 +440,267 @@ async fn accept(
         read(first).await?
     };
     Ok((socket, permit, endpoint))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    use axum::routing::get;
+    use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+    use tokio_rustls::{TlsConnector, client};
+
+    fn issue(directory: &Path, host: &str) -> Result<CertificateDer<'static>> {
+        std::fs::create_dir(directory)?;
+        let result = std::process::Command::new(
+            std::env::var_os("MUNI_OPENSSL").unwrap_or_else(|| "openssl".into()),
+        )
+        .current_dir(directory)
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-noenc",
+            "-days",
+            "1",
+            "-subj",
+            &format!("/CN={host}"),
+            "-addext",
+            &format!("subjectAltName=DNS:{host}"),
+            "-addext",
+            "basicConstraints=critical,CA:FALSE",
+            "-keyout",
+            "privkey.pem",
+            "-out",
+            "fullchain.pem",
+        ])
+        .output()?;
+        ensure!(
+            result.status.success(),
+            "openssl: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        certificates(directory.join("fullchain.pem"))?
+            .pop()
+            .context("Missing test certificate")
+    }
+
+    async fn connect(
+        hosts: Arc<VirtualHosts>,
+        acceptor: HybridAcceptor,
+        roots: RootCertStore,
+        name: &str,
+        hybrid: bool,
+    ) -> Result<client::TlsStream<DuplexStream>> {
+        let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+        if !hybrid {
+            provider
+                .kx_groups
+                .retain(|group| group.name() == NamedGroup::X25519);
+        }
+        let config = ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_protocol_versions(&[&rustls::version::TLS13])?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        // Duplex capacity is flow control. TLS records need not fit into it.
+        let (server, client) = tokio::io::duplex(1024);
+        tokio::spawn(async move {
+            if let Ok(tls) = acceptor.accept(server).await {
+                hosts
+                    .serve(tls, Endpoint::Shared, "127.0.0.1:443".parse().unwrap())
+                    .await;
+            }
+        });
+        let tls = tokio::time::timeout(
+            HANDSHAKE_TIMEOUT,
+            TlsConnector::from(Arc::new(config))
+                .connect(ServerName::try_from(name.to_owned())?, client),
+        )
+        .await??;
+        let (_, session) = tls.get_ref();
+        assert_eq!(
+            session.protocol_version(),
+            Some(rustls::ProtocolVersion::TLSv1_3)
+        );
+        let group = if hybrid {
+            NamedGroup::X25519MLKEM768
+        } else {
+            NamedGroup::X25519
+        };
+        assert_eq!(
+            session
+                .negotiated_key_exchange_group()
+                .map(|group| group.name()),
+            Some(group)
+        );
+        Ok(tls)
+    }
+
+    async fn request(mut tls: client::TlsStream<DuplexStream>, authority: &str) -> Result<String> {
+        let request = format!("GET / HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+            tls.write_all(request.as_bytes()).await?;
+            let mut body = String::new();
+            tls.read_to_string(&mut body).await?;
+            Ok(body)
+        })
+        .await?
+    }
+
+    #[tokio::test]
+    async fn native_https_prefers_hybrid_routes_by_sni_and_reloads_credentials() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let names = ["public.example.test", "admin.example.test"];
+        let hosts = [
+            Host::from_origin("https://public.example.test")?,
+            Host::from_origin("https://admin.example.test")?,
+        ];
+        let mut roots = RootCertStore::empty();
+        for name in names {
+            let generation = root.join(format!("{name}-initial"));
+            roots.add(issue(&generation, name)?)?;
+            std::os::unix::fs::symlink(generation, root.join(name))?;
+        }
+        let mut store = crate::store::Store::open(root.join("municipal.sqlite3"), "primary")?;
+        let signer = crate::audit::provider().generate(&root.join("municipal.pem"))?;
+        let identity = store.init_audit(&signer, uuid::Uuid::new_v4())?;
+        store.configure_audit_signer(Some(signer))?;
+        let head = crate::audit::head(&store.read()?)?;
+        let public = Router::new()
+            .route("/", get(|| async { "public home" }))
+            .route("/audit/stream", get(crate::audit_stream::upgrade))
+            .with_state(crate::tests::app(store.clone())?);
+        let admin = Router::new().route("/", get(|| async { "admin home" }));
+        let vhosts = Arc::new(VirtualHosts::new(
+            Some(hosts[0].clone()),
+            hosts[1].clone(),
+            public,
+            admin,
+        ));
+        assert!(vhosts.router(names[0], Endpoint::Public).is_some());
+        assert!(vhosts.router(names[0], Endpoint::Admin).is_none());
+        assert!(vhosts.router(names[1], Endpoint::Admin).is_some());
+        assert!(vhosts.router(names[1], Endpoint::Public).is_none());
+        let credentials = Credentials {
+            directory: root.to_owned(),
+            hosts: hosts.to_vec(),
+            public_store: Some(store.clone()),
+        };
+        let mut current = credentials.generations(&Generations::new())?;
+        let mut acceptor = credentials.load(&current)?;
+        for (sni, host, expected) in [
+            (names[0], names[0], "public home"),
+            (names[1], names[1], "admin home"),
+            (names[0], names[1], "421 Misdirected Request"),
+        ] {
+            let tls = connect(vhosts.clone(), acceptor.clone(), roots.clone(), sni, true).await?;
+            assert!(request(tls, host).await?.contains(expected));
+        }
+        let tls = connect(
+            vhosts.clone(),
+            acceptor.clone(),
+            roots.clone(),
+            names[0],
+            false,
+        )
+        .await?;
+        assert!(request(tls, names[0]).await?.contains("public home"));
+        assert!(
+            connect(
+                vhosts.clone(),
+                acceptor.clone(),
+                roots.clone(),
+                "unknown.example.test",
+                true
+            )
+            .await
+            .is_err()
+        );
+
+        let tls = connect(
+            vhosts.clone(),
+            acceptor.clone(),
+            roots.clone(),
+            names[0],
+            true,
+        )
+        .await?;
+        let (mut ws, _) =
+            tokio_tungstenite::client_async(format!("wss://{}/audit/stream", names[0]), tls)
+                .await?;
+        let mut log = muni_witness::Log::open_write(&root.join("witness.sqlite3"), identity)?;
+        muni_witness::collect(&mut log, &mut ws, true).await?;
+        assert_eq!(log.verify()?, head);
+
+        let extra = "library.example.test";
+        let target = crate::model::id();
+        store.change("system", "add virtual host", |_| {
+            Ok((
+                vec![crate::store::Operation::put(
+                    "virtual_host",
+                    &target,
+                    serde_json::json!({"hostname":extra,"home":crate::model::id()}),
+                )?],
+                (),
+            ))
+        })?;
+        assert!(!credentials.reload(&mut current, &mut acceptor)?);
+        roots.add(issue(&root.join(extra), extra)?)?;
+        assert!(credentials.reload(&mut current, &mut acceptor)?);
+        for (host, expected) in [
+            (extra, "public home"),
+            (names[0], "421 Misdirected Request"),
+        ] {
+            let tls = connect(vhosts.clone(), acceptor.clone(), roots.clone(), extra, true).await?;
+            assert!(request(tls, host).await?.contains(expected));
+        }
+        store.change("system", "remove virtual host", |_| {
+            Ok((
+                vec![crate::store::Operation::delete("virtual_host", &target)],
+                (),
+            ))
+        })?;
+        assert!(credentials.reload(&mut current, &mut acceptor)?);
+        assert!(
+            connect(vhosts.clone(), acceptor.clone(), roots.clone(), extra, true)
+                .await
+                .is_err()
+        );
+
+        let replacement = root.join("renewed");
+        let renewed = issue(&replacement, names[0])?;
+        roots.add(renewed.clone())?;
+        let saved_key = replacement.join("privkey.saved");
+        std::fs::rename(replacement.join("privkey.pem"), &saved_key)?;
+        std::fs::copy(
+            current[names[1]].0.join("privkey.pem"),
+            replacement.join("privkey.pem"),
+        )?;
+        let temporary_link = root.join("next");
+        std::os::unix::fs::symlink(&replacement, &temporary_link)?;
+        std::fs::rename(temporary_link, root.join(names[0]))?;
+        assert!(credentials.reload(&mut current, &mut acceptor).is_err());
+        let tls = connect(
+            vhosts.clone(),
+            acceptor.clone(),
+            roots.clone(),
+            names[0],
+            true,
+        )
+        .await?;
+        assert_ne!(tls.get_ref().1.peer_certificates().unwrap()[0], renewed);
+        assert!(request(tls, names[0]).await?.contains("public home"));
+
+        std::fs::rename(saved_key, replacement.join("privkey.pem"))?;
+        assert!(credentials.reload(&mut current, &mut acceptor)?);
+        let tls = connect(vhosts, acceptor, roots, names[0], true).await?;
+        assert_eq!(tls.get_ref().1.peer_certificates().unwrap()[0], renewed);
+        assert!(request(tls, names[0]).await?.contains("public home"));
+        Ok(())
+    }
 }

@@ -1,4 +1,4 @@
-const placeableTypes = new Set(["content", "documents", "ordinances", "blog", "records", "calendar", "contact", "service_guide", "form", "embed"]);
+const placeableTypes = new Set(["layout", "content", "documents", "ordinances", "blog", "records", "calendar", "traffic", "contact", "service_guide", "form", "embed"]);
 
 export const placementId = widget => widget.placement || widget.id;
 export const isPlaceable = widget => placeableTypes.has(widget.type);
@@ -59,6 +59,15 @@ export function linkedTargets(source, substitute) {
   if (source.kind === "page") {
     for (const widget of (source.value.rows || []).flat()) {
       html(widget.html);
+      const pending = widget.block ? [widget.block] : [];
+      while (pending.length) {
+        const block = pending.pop();
+        if (block.kind === "link") {
+          const next = rewrite(block.target);
+          if (next) block.target = next;
+        }
+        for (const child of block.children || []) pending.push(child);
+      }
       if (widget.links) links(widget.links);
       if (widget.actions) links(widget.actions);
       for (const post of widget.posts || []) html(post.html);

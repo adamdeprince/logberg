@@ -1,0 +1,27 @@
+{
+  "tags": {
+    "section":"section", "group":"div", "columns":"div", "column":"div",
+    "hero":"section", "header":"header", "footer":"footer", "contact":"section",
+    "navigation":"nav", "article":"article", "address":"address",
+    "feature_grid":"div", "feature":"article", "announcement_strip":"div",
+    "disclosure":"details", "summary":"summary", "definition_list":"dl", "term":"dt", "definition":"dd",
+    "table":"table", "caption":"caption", "table_head":"thead", "table_body":"tbody", "row":"tr", "heading_cell":"th", "cell":"td",
+    "heading":"h2", "title":"h1", "subheading":"h3", "paragraph":"p", "list":"ul", "item":"li",
+    "link":"a", "image":"img", "break":"br", "span":"span", "bold":"strong", "italic":"em", "citation":"cite", "superscript":"sup", "code":"code",
+    "languages":"span", "text":"", "widget":""
+  },
+  "styles": [
+    "site-header","wrap","header-inner","wordmark","mark","brand-mark","nav-pricing","languages",
+    "hero","hero-copy","eyebrow","hero-intro","hero-description","hero-actions","button","primary","secondary","town",
+    "promise-strip","promise-inner","hero-highlights","section","index-intro","hero-welcome","highlight-subrows",
+    "highlight-copy","learn-more","additional-highlights","highlight-group","platform","section-intro","platform-intro",
+    "feature-grid","feature","operations","economics","economics-inner","economics-statement","economics-copy",
+    "pricing","pricing-layout","rate-terms","rates","visually-hidden","has-rate-note","rate-note","rate-break","travel",
+    "pricing-notes","price-stories","chickens","speed","directory-number","procurement","managed","budget","commitment",
+    "commitment-inner","continuity","contact","ridgeline","site-footer","site-resources","site-manuals","footer-inner","imprint","back-top","ornament",
+    "feature-back","feature-lead","feature-related","layout-panel","layout-inverse","layout-callout","layout-rule",
+    "layout-narrow","layout-center","layout-middle","layout-divide","layout-pad","layout-wide","layout-blend",
+    "layout-cover","layout-contain","layout-numbered","layout-scroll","layout-stack","layout-auto","layout-inline",
+    "layout-disc","layout-tight","layout-roomy","layout-align-end","layout-align-start"
+  ]
+}

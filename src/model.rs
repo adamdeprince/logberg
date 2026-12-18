@@ -191,6 +191,12 @@ pub fn asset_digest(value: &str) -> bool {
 }
 
 pub fn link_target(value: &str) -> bool {
+    if let Some(anchor) = value.strip_prefix('#') {
+        return slug(anchor);
+    }
+    if let Some((id, anchor)) = value.strip_prefix("page:").and_then(|v| v.split_once('#')) {
+        return identifier(id) && slug(anchor);
+    }
     if let Some((kind, target)) = value.split_once(':')
         && matches!(
             kind,
@@ -207,7 +213,7 @@ pub fn link_target(value: &str) -> bool {
     }
     url::Url::parse(value).is_ok_and(|url| match url.scheme() {
         "https" | "http" => url.has_host() && url.username().is_empty() && url.password().is_none(),
-        "tel" | "mailto" => !url.path().is_empty(),
+        "tel" | "sms" | "mailto" => !url.path().is_empty(),
         _ => false,
     })
 }
@@ -224,6 +230,10 @@ pub struct Settings {
     pub copyright_notice: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calendar_time_zone: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub calendars: BTreeMap<String, Text>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calendar_fields: Vec<Field>,
     #[serde(default, skip_serializing_if = "DesignLanguage::is_default")]
     pub design_language: DesignLanguage,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -348,6 +358,8 @@ impl Default for Settings {
             home: None,
             copyright_notice: false,
             calendar_time_zone: None,
+            calendars: BTreeMap::new(),
+            calendar_fields: Vec::new(),
             design_language: DesignLanguage::default(),
             save_metadata: false,
             emergency: None,
@@ -364,6 +376,8 @@ pub struct Page {
     pub rows: Vec<Vec<Widget>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presentation: Option<crate::layout::Presentation>,
 }
 
 impl Page {
@@ -430,6 +444,8 @@ pub struct Widget {
     pub calendar_slug: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub calendar_month_view: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calendar_sources: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub meeting_materials: bool,
     #[serde(flatten)]
@@ -437,6 +453,33 @@ pub struct Widget {
 }
 
 impl Widget {
+    // Older calendars and ordinary record viewers own their records directly.
+    // Keep the existing Record.widget wire key for stable snapshots and event IDs.
+    pub fn record_sources(&self) -> &[String] {
+        if self.calendar_sources.is_empty() {
+            std::slice::from_ref(&self.id)
+        } else {
+            &self.calendar_sources
+        }
+    }
+
+    pub fn resolve_calendar(&mut self, settings: &Settings) {
+        if !self.calendar_sources.is_empty()
+            && let WidgetBody::Calendar { fields } = &mut self.body
+        {
+            fields.clone_from(&settings.calendar_fields);
+        }
+    }
+
+    pub fn fragment(&self) -> String {
+        if let WidgetBody::Layout { block } = &self.body
+            && !block.anchor.is_empty()
+        {
+            return block.anchor.clone();
+        }
+        format!("widget-{}", self.placement_id())
+    }
+
     pub fn placement_id(&self) -> &str {
         self.placement.as_deref().unwrap_or(&self.id)
     }
@@ -451,6 +494,9 @@ impl Widget {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WidgetBody {
+    Layout {
+        block: Box<crate::layout::Block>,
+    },
     Content {
         html: Text,
         #[serde(default)]
@@ -516,6 +562,12 @@ pub enum WidgetBody {
     },
     Search,
     CitizenAccount,
+    Traffic {
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        text: Text,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sample: bool,
+    },
     Weather {
         zip: String,
     },
@@ -528,7 +580,9 @@ impl WidgetBody {
     pub fn placeable(&self) -> bool {
         matches!(
             self,
-            Self::Content { .. }
+            Self::Layout { .. }
+                | Self::Content { .. }
+                | Self::Traffic { .. }
                 | Self::Documents
                 | Self::Ordinances
                 | Self::Blog { .. }
@@ -543,6 +597,7 @@ impl WidgetBody {
 
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::Layout { .. } => "layout",
             Self::Content { .. } => "content",
             Self::Banner { .. } => "banner",
             Self::Menu { .. } => "menu",
@@ -555,6 +610,7 @@ impl WidgetBody {
             Self::Contact { .. } => "contact",
             Self::ServiceGuide { .. } => "service_guide",
             Self::Form { .. } => "form",
+            Self::Traffic { .. } => "traffic",
             Self::Search => "search",
             Self::CitizenAccount => "citizen_account",
             Self::Weather { .. } => "weather",
@@ -592,6 +648,14 @@ impl WidgetBody {
         };
         self.images()
             .map(|image| image.asset.as_str())
+            .chain(
+                match self {
+                    Self::Layout { block } => Some(block.assets()),
+                    _ => None,
+                }
+                .into_iter()
+                .flatten(),
+            )
             .chain(std::iter::from_fn(move || {
                 while let Some(link) = links.pop() {
                     links.extend(link.children.iter().rev());
@@ -768,6 +832,10 @@ pub struct Document {
     pub filename: String,
     pub viewers: Vec<String>,
     pub accessibility: Accessibility,
+    /// Only explicitly marked transcripts use Markdown. Each language maps
+    /// source-relative references to their destinations on the public site.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub markdown_transcripts: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_width: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -813,7 +881,7 @@ pub struct OrdinanceItem {
     pub html: Text,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Field {
     pub name: String,
     pub label: Text,
@@ -979,6 +1047,11 @@ pub fn validate(kind: &str, input: Value) -> Result<Value> {
                 "Invalid home page"
             );
             title(&item.name)?;
+            for (id, name) in &item.calendars {
+                ensure!(identifier(id), "Invalid calendar ID");
+                title(name)?;
+            }
+            verify_fields(&item.calendar_fields)?;
             item.calendar_time_zone = item
                 .calendar_time_zone
                 .take()
@@ -1033,7 +1106,7 @@ pub fn validate(kind: &str, input: Value) -> Result<Value> {
             }
             let mut ids = BTreeSet::new();
             for row in &mut item.rows {
-                ensure!(matches!(row.len(), 1 | 2), "A row holds one or two widgets");
+                ensure!(!row.is_empty(), "A row needs a widget");
                 for widget in row {
                     ensure!(
                         identifier(&widget.id)
@@ -1053,6 +1126,21 @@ pub fn validate(kind: &str, input: Value) -> Result<Value> {
                             || matches!(widget.body, WidgetBody::Calendar { .. }),
                         "Month view requires a calendar"
                     );
+                    if !widget.calendar_sources.is_empty() {
+                        ensure!(
+                            matches!(&widget.body, WidgetBody::Calendar { fields } if fields.is_empty()),
+                            "Shared calendars use the event fields in Settings"
+                        );
+                        ensure!(
+                            widget
+                                .calendar_sources
+                                .iter()
+                                .collect::<BTreeSet<_>>()
+                                .len()
+                                == widget.calendar_sources.len(),
+                            "Select each calendar only once"
+                        );
+                    }
                     if let Some(path) = &widget.calendar_slug {
                         ensure!(
                             matches!(widget.body, WidgetBody::Calendar { .. }) && slug(path),
@@ -1064,6 +1152,7 @@ pub fn validate(kind: &str, input: Value) -> Result<Value> {
                         "Meeting materials require a document viewer"
                     );
                     match &mut widget.body {
+                        WidgetBody::Layout { block } => block.validate()?,
                         WidgetBody::Content { html, images } => {
                             validate_content(html, images)?;
                         }
@@ -1177,6 +1266,7 @@ pub fn validate(kind: &str, input: Value) -> Result<Value> {
                     }
                 }
             }
+            crate::layout::validate_page(&item)?;
             item.verify_colors()?;
             Ok(serde_json::to_value(item)?)
         }

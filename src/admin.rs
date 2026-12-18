@@ -22,6 +22,10 @@ use crate::{
     workflow::{self, Proposed},
 };
 
+pub fn login_router() -> Router<App> {
+    Router::new().route("/api/login", post(login))
+}
+
 pub fn router() -> Router<App> {
     Router::new()
         .merge(crate::preview::router())
@@ -29,7 +33,6 @@ pub fn router() -> Router<App> {
         .merge(crate::emergency::admin_router())
         .route("/", get(shell))
         .route("/assets/admin.js", get(script))
-        .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/state", get(state))
         .route("/api/design/google-fonts", get(google_fonts))
@@ -86,25 +89,7 @@ pub fn router() -> Router<App> {
 }
 
 async fn shell() -> Html<&'static str> {
-    Html(
-        r##"<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sovereignty administration</title>
-  <link rel="stylesheet" href="/assets/site.css">
-  <script type="module" src="/assets/admin.js"></script>
-</head>
-<body class="admin">
-  <a class="skip" href="#main">Skip to content</a>
-  <div id="app"></div>
-  <div id="announcements" class="visually-hidden" role="status" aria-live="polite"></div>
-  <noscript><p>The administration editor needs JavaScript.</p></noscript>
-</body>
-</html>
-"##,
-    )
+    Html(include_str!("../assets/admin.html"))
 }
 async fn script() -> impl IntoResponse {
     (
@@ -235,7 +220,7 @@ async fn state(State(app): State<App>, headers: HeaderMap) -> Web<Json<Value>> {
         records.retain(|item| {
             item.value["widget"]
                 .as_str()
-                .and_then(|id| site.widget(id))
+                .and_then(|id| site.record_viewer(id))
                 .is_some_and(|widget| {
                     matches!(
                         widget.body,

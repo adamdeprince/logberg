@@ -1,0 +1,260 @@
+{
+  "boards": [
+    {
+      "slug": "town-council",
+      "title": ["Town Council", "Concejo Municipal", "Conseil municipal"],
+      "purpose": ["The council adopts the budget and town rules, appoints volunteer boards, and hears their recommendations.", "El Concejo aprueba el presupuesto y las normas municipales, nombra a las juntas voluntarias y escucha sus recomendaciones.", "Le conseil adopte le budget et les règlements municipaux, nomme les bénévoles des commissions et entend leurs recommandations."],
+      "topic": ["Town Hall capital budget and the drinking fountain reserve", "Presupuesto de inversiones del ayuntamiento y reserva para bebederos", "Budget d’investissement de l’hôtel de ville et réserve pour les fontaines"],
+      "decision": ["The council kept the fountain repair reserve and asked the clerk to put the accessible entrance work on the next budget agenda.", "El Concejo mantuvo la reserva para reparar los bebederos y pidió a la secretaría que incluyera la entrada accesible en el próximo orden del día presupuestario.", "Le conseil a maintenu la réserve pour les fontaines et demandé au greffe d’inscrire les travaux de l’entrée accessible à la prochaine séance budgétaire."],
+      "previous": "2026-12-03", "upcoming": "2027-01-14", "time": "18:00",
+      "related": ["town-clerk", "finance"]
+    },
+    {
+      "slug": "accessibility-committee",
+      "title": ["Accessibility Advisory Committee", "Comité Asesor de Accesibilidad", "Comité consultatif sur l’accessibilité"],
+      "purpose": ["Members review reported barriers in town buildings, on paths, and in public documents. They recommend improvements for dogs and humans of all abilities.", "Sus miembros revisan las barreras comunicadas en edificios, caminos y documentos públicos. Recomiendan mejoras para perros y humanos con distintas capacidades.", "Les membres examinent les obstacles signalés dans les bâtiments, sur les chemins et dans les documents publics. Ils proposent des améliorations pour les chiens et les humains de toutes capacités."],
+      "topic": ["Step-free access to the Town Hall meeting room", "Acceso sin escalones a la sala de reuniones del ayuntamiento", "Accès sans marche à la salle de réunion de l’hôtel de ville"],
+      "decision": ["Members requested a door-opening test and clearer signage from the east entrance before recommending hardware changes.", "El comité pidió probar la apertura de la puerta y mejorar la señalización desde la entrada este antes de recomendar cambios en los herrajes.", "Le comité a demandé un essai d’ouverture de la porte et une meilleure signalisation depuis l’entrée est avant de recommander de changer la quincaillerie."],
+      "previous": "2026-11-12", "upcoming": "2027-01-12", "time": "17:30",
+      "related": ["accessibility", "complete-streets"]
+    },
+    {
+      "slug": "planning-commission",
+      "title": ["Planning Commission", "Comisión de Planificación", "Commission de planification"],
+      "purpose": ["The commission drafts long-range town plans and recommends changes to land-use rules. Individual permit hearings go to the Development Review Board.", "La comisión prepara planes municipales a largo plazo y recomienda cambios en las normas de uso del suelo. La Junta de Revisión Urbanística celebra las audiencias sobre permisos individuales.", "La commission prépare les plans municipaux à long terme et recommande des modifications aux règles d’urbanisme. Les demandes individuelles sont entendues par la commission d’examen des projets."],
+      "topic": ["Mixed-use kennels around the old biscuit mill", "Residencias caninas de uso mixto junto al antiguo molino de galletas", "Chenils à usage mixte autour de l’ancienne biscuiterie"],
+      "decision": ["Commissioners requested a draft that allows small shops at street level and housing above them, with a separate relief area for humans.", "La comisión pidió un borrador que permita pequeñas tiendas a pie de calle y viviendas encima, con una zona de descanso separada para humanos.", "La commission a demandé un projet autorisant de petits commerces au rez-de-chaussée et des logements au-dessus, avec une aire de pause distincte pour les humains."],
+      "previous": "2026-11-16", "upcoming": "2027-01-19", "time": "18:30",
+      "related": ["development-review", "permits"]
+    },
+    {
+      "slug": "development-review",
+      "title": ["Development Review Board", "Junta de Revisión Urbanística", "Commission d’examen des projets"],
+      "purpose": ["The board hears site plan and subdivision applications and publishes its decisions. It reviews specific applications under the town’s existing rules.", "La junta examina planos de proyectos y solicitudes de subdivisión y publica sus decisiones. Evalúa solicitudes concretas según las normas vigentes.", "La commission examine les plans d’aménagement et les projets de lotissement et publie ses décisions. Elle applique les règles municipales aux dossiers particuliers."],
+      "topic": ["Site plan for a covered bowl-filling station", "Plano para una estación cubierta de llenado de bebederos", "Plan d’une station couverte de remplissage des gamelles"],
+      "decision": ["The board approved the station on condition that the applicant keep the sidewalk clear and direct runoff toward the existing rain garden.", "La junta aprobó la estación con la condición de mantener despejada la acera y dirigir la escorrentía al jardín de lluvia existente.", "La commission a approuvé la station à condition de laisser le trottoir dégagé et de diriger le ruissellement vers le jardin de pluie existant."],
+      "previous": "2026-11-17", "upcoming": "2027-01-20", "time": "18:00",
+      "related": ["permits", "planning-commission", "conservation-commission"]
+    },
+    {
+      "slug": "conservation-commission",
+      "title": ["Conservation Commission", "Comisión de Conservación", "Commission de conservation"],
+      "purpose": ["The commission advises on habitat, wet ground, and public access along Otter Brook. It also organizes volunteer stream walks.", "La comisión asesora sobre hábitats, humedales y acceso público junto al arroyo de la Nutria. También organiza recorridos de vigilancia con voluntarios.", "La commission conseille la Ville sur les habitats, les milieux humides et l’accès public le long du ruisseau de la Loutre. Elle organise aussi des sorties bénévoles le long du ruisseau."],
+      "topic": ["Otter Brook streambank restoration", "Restauración de la ribera del arroyo de la Nutria", "Restauration des berges du ruisseau de la Loutre"],
+      "decision": ["The commission recommended native shrubs and a marked route to keep spring paws off the newly planted bank.", "La comisión recomendó plantar arbustos autóctonos y señalizar un recorrido para proteger la ribera recién plantada durante la primavera.", "La commission a recommandé de planter des arbustes indigènes et de baliser un sentier pour protéger la berge nouvellement plantée au printemps."],
+      "previous": "2026-11-18", "upcoming": "2027-01-21", "time": "17:30",
+      "related": ["parks-trails", "tree-board"]
+    },
+    {
+      "slug": "parks-commission",
+      "title": ["Parks Commission", "Comisión de Parques", "Commission des parcs"],
+      "purpose": ["The commission advises on park operations and trail rules. Its Squirrel Ridge pilot pairs a short on-leash loop with times when the fenced human run is available.", "La comisión asesora sobre la gestión de parques y las normas de los senderos. Su prueba en la Loma de las Ardillas combina un circuito corto con correa y horarios para el recinto de humanos.", "La commission conseille la Ville sur la gestion des parcs et les règles des sentiers. Son projet pilote à la crête des Écureuils prévoit une courte boucle avec laisse et des horaires pour l’enclos des humains."],
+      "topic": ["Squirrel Ridge trail access and leash reminders", "Acceso a la Loma de las Ardillas y recordatorios sobre correas", "Accès à la crête des Écureuils et rappels sur les laisses"],
+      "decision": ["The commission extended the quiet-loop pilot and scheduled a hearing. The vote on a permanent trail rule will follow public comment.", "La comisión prolongó la prueba del circuito tranquilo y convocó una audiencia. La votación sobre la regla permanente se realizará después de escuchar al público.", "La commission a prolongé l’essai de la boucle calme et fixé une audience. Le vote sur une règle permanente suivra la consultation publique."],
+      "previous": "2026-11-19", "upcoming": "2027-01-22", "time": "18:00",
+      "related": ["parks-trails", "town-code", "public-records"]
+    },
+    {
+      "slug": "tree-board",
+      "title": ["Tree Board", "Junta de Arbolado", "Comité des arbres"],
+      "purpose": ["The Tree Board keeps an inventory of public trees and recommends pruning, new plantings, and care for young trees near sidewalks.", "La Junta mantiene un inventario de árboles públicos y recomienda podas, nuevas plantaciones y cuidados para los ejemplares jóvenes junto a las aceras.", "Le comité tient un inventaire des arbres publics et recommande des travaux d’élagage, de nouvelles plantations et des soins pour les jeunes arbres près des trottoirs."],
+      "topic": ["Maple Street shade tree replacements", "Reposición de árboles de sombra en la calle del Arce", "Remplacement des arbres d’ombrage de la rue de l’Érable"],
+      "decision": ["Members reserved three planting sites and asked Public Works to check the distance from the water lines before ordering trees.", "El comité reservó tres lugares de plantación y pidió a Obras Públicas comprobar la distancia a las tuberías antes de encargar los árboles.", "Le comité a réservé trois emplacements et demandé aux Travaux publics de vérifier la distance des conduites avant de commander les arbres."],
+      "previous": "2026-11-23", "upcoming": "2027-01-25", "time": "17:00",
+      "related": ["public-works", "conservation-commission"]
+    },
+    {
+      "slug": "complete-streets",
+      "title": ["Complete Streets Committee", "Comité de Calles Completas", "Comité des rues conviviales"],
+      "purpose": ["This committee reviews crossings, sidewalks, cycling routes, and stops for the Biscuit Shuttle. An alternate member brings the view from a very small dachshund.", "Este comité revisa cruces, aceras, rutas ciclistas y paradas de la lanzadera Galleta. Un miembro suplente aporta la perspectiva de un perro salchicha muy pequeño.", "Ce comité examine les traversées, les trottoirs, les itinéraires cyclables et les arrêts de la navette Biscuit. Un membre suppléant apporte le point de vue d’un tout petit teckel."],
+      "topic": ["Crosswalk visibility outside the biscuit bakery", "Visibilidad del paso peatonal ante la panadería de galletas", "Visibilité du passage piéton devant la biscuiterie"],
+      "decision": ["Members recommended moving the delivery loading area away from the crosswalk and observing paw traffic during the morning rush.", "El comité recomendó alejar la zona de carga del paso peatonal y observar el tránsito durante la hora punta de la mañana.", "Le comité a recommandé d’éloigner l’aire de livraison du passage piéton et d’observer la circulation à l’heure de pointe du matin."],
+      "previous": "2026-11-24", "upcoming": "2027-01-26", "time": "18:00",
+      "related": ["transportation", "accessibility-committee"]
+    },
+    {
+      "slug": "historic-preservation",
+      "title": ["Historic Preservation Commission", "Comisión de Patrimonio Histórico", "Commission du patrimoine historique"],
+      "purpose": ["The commission researches historic public buildings and advises on repairs that preserve the character of the old kennel district.", "La comisión investiga los edificios públicos históricos y asesora sobre reparaciones que preservan el carácter del antiguo barrio canino.", "La commission documente les bâtiments publics historiques et conseille la Ville sur les réparations qui préservent le caractère de l’ancien quartier des chenils."],
+      "topic": ["Restoring the biscuit mill clock", "Restauración del reloj del molino de galletas", "Restauration de l’horloge de l’ancienne biscuiterie"],
+      "decision": ["The commission recommended saving the original clock face and recording the bell before dismantling its mechanism.", "La comisión recomendó conservar la esfera original y grabar la campana antes de desmontar el mecanismo.", "La commission a recommandé de conserver le cadran d’origine et d’enregistrer la cloche avant de démonter le mécanisme."],
+      "previous": "2026-11-25", "upcoming": "2027-01-27", "time": "17:30",
+      "related": ["library", "visitor-guide"]
+    },
+    {
+      "slug": "public-art-commission",
+      "title": ["Public Art Commission", "Comisión de Arte Público", "Commission d’art public"],
+      "purpose": ["The commission reviews artwork proposed for public spaces and considers maintenance, clear walking space, and sensory access.", "La comisión evalúa obras propuestas para espacios públicos y considera su mantenimiento, el espacio libre de paso y la accesibilidad sensorial.", "La commission examine les œuvres proposées pour les espaces publics et prend en compte leur entretien, le dégagement des passages et l’accessibilité sensorielle."],
+      "topic": ["Biscuit Square mural proposal", "Propuesta de mural para la Plaza de la Galleta", "Projet de fresque pour la place du Biscuit"],
+      "decision": ["Members asked the artist to add a tactile sample panel and position the dedication plaque where visitors can read it without blocking the path.", "El comité pidió añadir una muestra táctil y situar la placa donde se pueda leer sin bloquear el paso.", "Le comité a demandé un échantillon tactile et l’installation de la plaque à un endroit où l’on peut la lire sans obstruer le passage."],
+      "previous": "2026-11-30", "upcoming": "2027-02-01", "time": "18:00",
+      "related": ["arts-culture", "community-grants"]
+    },
+    {
+      "slug": "community-grants",
+      "title": ["Community Grants Board", "Junta de Subvenciones Comunitarias", "Comité des subventions communautaires"],
+      "purpose": ["The board reads small grant applications and recommends awards to the council. Applicants can review the published criteria before preparing a proposal.", "La junta examina pequeñas solicitudes de subvención y recomienda al Concejo las adjudicaciones. Las personas solicitantes pueden consultar los criterios antes de preparar su propuesta.", "Le comité examine les petites demandes de subvention et recommande des attributions au conseil. Les candidats peuvent consulter les critères avant de préparer leur dossier."],
+      "topic": ["Spring mini-grants for shared water bowls and tool libraries", "Microsubvenciones de primavera para bebederos compartidos y bibliotecas de herramientas", "Microsubventions du printemps pour les gamelles partagées et les bibliothèques d’outils"],
+      "decision": ["The board retained a maintenance question on the short application and recommended a public workshop before the next cycle opens.", "La junta mantuvo una pregunta sobre mantenimiento en la solicitud breve y recomendó un taller público antes de abrir el siguiente ciclo.", "Le comité a conservé une question sur l’entretien dans le formulaire court et recommandé un atelier public avant l’ouverture du prochain cycle."],
+      "previous": "2026-12-01", "upcoming": "2027-02-02", "time": "17:00",
+      "related": ["finance", "volunteer"]
+    },
+    {
+      "slug": "youth-advisory",
+      "title": ["Youth Advisory Committee", "Comité Consultivo Juvenil", "Comité consultatif jeunesse"],
+      "purpose": ["Young dogs and their human companions propose ways to improve events, recreation, and participation for first-time volunteers.", "Los perros jóvenes y sus acompañantes humanos proponen mejoras en eventos, recreación y participación de quienes hacen voluntariado por primera vez.", "Les jeunes chiens et leurs compagnons humains proposent des améliorations aux événements, aux loisirs et à l’accueil des nouveaux bénévoles."],
+      "topic": ["Quiet hours at the winter fetch clinic", "Horario tranquilo en el taller de invierno de buscar la pelota", "Plages calmes à l’atelier d’hiver de rapport de balle"],
+      "decision": ["Members requested a quiet opening half hour and a loaner basket of unsqueaky balls.", "El comité pidió que la primera media hora fuera tranquila y que hubiera una cesta de préstamo con pelotas sin silbato.", "Le comité a demandé une première demi-heure calme et un panier de balles silencieuses à prêter."],
+      "previous": "2026-12-02", "upcoming": "2027-02-03", "time": "16:30",
+      "related": ["recreation", "community-calendar"]
+    }
+  ],
+  "services": [
+    {
+      "slug": "public-works",
+      "title": ["Public Works", "Obras Públicas", "Travaux publics"],
+      "body": ["Find current work affecting streets, crossings, and sidewalks. For a non-urgent repair, note the nearest intersection and describe what blocks the route. Use the Water Department page for hydrants and water service.", "Consulta las obras que afectan a calles, cruces y aceras. Para una reparación no urgente, anota la intersección más cercana y describe el obstáculo. Consulta Agua para asuntos de hidrantes y suministro.", "Consultez les travaux qui touchent les rues, les traversées et les trottoirs. Pour une réparation non urgente, notez l’intersection la plus proche et décrivez l’obstacle. Consultez le service de l’eau pour les bornes d’incendie et l’alimentation en eau."],
+      "related": ["water", "transportation", "complete-streets"],
+      "updates": [
+        {"title": ["Biscuit Square curb ramp reopened", "Reabierta la rampa de la Plaza de la Galleta", "Réouverture de la rampe de la place du Biscuit"], "date": "2026-12-04", "time": "09:00", "detail": ["The east crossing is open. Fresh markings show where delivery carts should stop.", "El cruce este está abierto. Las nuevas marcas indican dónde deben parar los carros de reparto.", "La traversée est est ouverte. Le nouveau marquage indique où arrêter les chariots de livraison."]},
+        {"title": ["Otter Brook footbridge inspection", "Inspección de la pasarela del arroyo de la Nutria", "Inspection de la passerelle du ruisseau de la Loutre"], "date": "2026-12-02", "time": "14:30", "detail": ["The crew replaced a loose board and reopened the bridge before afternoon walks.", "El equipo sustituyó una tabla suelta y reabrió la pasarela antes de los paseos de la tarde.", "L’équipe a remplacé une planche détachée et rouvert la passerelle avant les promenades de l’après-midi."]}
+      ]
+    },
+    {
+      "slug": "permits",
+      "title": ["Planning and permits", "Planeación y permisos", "Urbanisme et permis"],
+      "body": ["Start here if you want to alter a kennel, close a street for a parade, or build a new human run. Keep a site sketch and dates handy. The walking permit is available from the Town Clerk, and the Development Review Board publishes hearing results.", "Empieza aquí para modificar una perrera, cerrar una calle para un desfile o construir un recinto para humanos. Prepara un plano y las fechas. La secretaría ofrece el permiso de paseo y la Junta de Revisión publica los resultados de las audiencias.", "Commencez ici pour modifier un chenil, fermer une rue pour un défilé ou construire un enclos pour humains. Préparez un croquis et les dates. Le greffe fournit le permis de promenade et la commission d’examen publie les résultats des audiences."],
+      "related": ["town-clerk", "development-review", "planning-commission"],
+      "document": {
+        "title": ["Parade street closure checklist", "Lista para cerrar una calle por un desfile", "Liste de contrôle pour fermer une rue lors d’un défilé"],
+        "date": "2026-12-02",
+        "body": ["Fictional demonstration checklist.\n\nShow the proposed route and start and finish times. Mark emergency access and an open pedestrian route. List any amplified barking and give the clerk a rain date. Bring the sketch before the permit hearing.", "Lista ficticia de demostración.\n\nIndica la ruta propuesta y las horas de inicio y fin. Marca el acceso de emergencia y un paso peatonal abierto. Indica si habrá ladridos amplificados y proporciona una fecha alternativa por lluvia. Lleva el plano antes de la audiencia.", "Liste fictive de démonstration.\n\nIndiquez le parcours et les heures de début et de fin. Marquez l’accès d’urgence et un passage piéton libre. Signalez les aboiements amplifiés et donnez une date de report en cas de pluie. Apportez le croquis avant l’audience."]
+      }
+    },
+    {
+      "slug": "public-records",
+      "title": ["Public records and archives", "Documentos públicos y archivos", "Documents publics et archives"],
+      "body": ["Search the civic archive for committee agendas, approved minutes, and guidance. Choose a language to see its editions. If a record is missing, note the committee, subject, and approximate date before contacting the Town Clerk.", "Busca en el archivo órdenes del día, actas aprobadas y guías. Elige un idioma para ver sus ediciones. Si falta un documento, anota el comité, el tema y la fecha aproximada antes de contactar con la secretaría.", "Recherchez dans les archives les ordres du jour, les procès-verbaux approuvés et les guides. Choisissez une langue pour voir ses éditions. Si un document manque, notez le comité, le sujet et la date approximative avant de contacter le greffe."],
+      "related": ["town-clerk", "town-council"]
+    },
+    {
+      "slug": "finance",
+      "title": ["Finance and payments", "Finanzas y pagos", "Finances et paiements"],
+      "body": ["Find the sample town budget and read what the council has set aside for streets, trails, and public drinking bowls. This fictional town accepts no actual payments.", "Consulta el presupuesto de ejemplo y las cantidades asignadas a calles, senderos y bebederos públicos. Este municipio ficticio no acepta pagos reales.", "Consultez le budget d’exemple et les crédits réservés aux rues, aux sentiers et aux gamelles publiques. Cette ville fictive n’accepte aucun paiement réel."],
+      "related": ["town-council", "community-grants"],
+      "document": {
+        "title": ["Town budget at a glance", "El presupuesto municipal de un vistazo", "Le budget municipal en bref"],
+        "date": "2026-12-04",
+        "body": ["Fictional municipal budget in biscuits.\n\nStreets and sidewalks: 4,600. Trails and parks: 2,300. Drinking bowls and water repairs: 1,900. Accessible public documents and signs: 1,200. Total: 10,000 biscuits.", "Presupuesto municipal ficticio en galletas.\n\nCalles y aceras: 4.600. Senderos y parques: 2.300. Bebederos y reparaciones de agua: 1.900. Documentos públicos y carteles accesibles: 1.200. Total: 10.000 galletas.", "Budget municipal fictif en biscuits.\n\nRues et trottoirs : 4 600. Sentiers et parcs : 2 300. Gamelles et réparations d’eau : 1 900. Documents publics et panneaux accessibles : 1 200. Total : 10 000 biscuits."]
+      }
+    },
+    {
+      "slug": "accessibility",
+      "title": ["Accessibility services", "Servicios de accesibilidad", "Services d’accessibilité"],
+      "body": ["The east Town Hall entrance has a step-free path to the meeting room. Ask the clerk for a readable copy or another format and include the document title and language. The Accessibility Advisory Committee reviews recurring barriers.", "La entrada este del ayuntamiento tiene un recorrido sin escalones hasta la sala de reuniones. Pide a la secretaría una copia legible u otro formato e indica el título y el idioma. El Comité de Accesibilidad revisa las barreras recurrentes.", "L’entrée est de l’hôtel de ville offre un parcours sans marche jusqu’à la salle de réunion. Demandez au greffe une copie lisible ou un autre format en précisant le titre et la langue. Le comité d’accessibilité examine les obstacles récurrents."],
+      "related": ["accessibility-committee", "town-clerk", "library"],
+      "document": {
+        "title": ["Town Hall access guide", "Guía de acceso al ayuntamiento", "Guide d’accès à l’hôtel de ville"],
+        "date": "2026-12-03",
+        "body": ["Fictional access guide.\n\nFollow the east walkway from Biscuit Square to the level entrance. The meeting room is just past the clerk’s counter. The desk has a low service surface and a large-print handout. Ask the clerk about other accommodations before the meeting.", "Guía de acceso ficticia.\n\nSigue el paseo este desde la Plaza de la Galleta hasta la entrada al mismo nivel. La sala está justo después del mostrador. Hay una superficie baja de atención y una guía en letra grande. Consulta otras adaptaciones antes de la reunión.", "Guide d’accès fictif.\n\nSuivez le passage est depuis la place du Biscuit jusqu’à l’entrée de plain-pied. La salle se trouve juste après le comptoir du greffe. Un comptoir bas et un guide en gros caractères sont disponibles. Demandez les autres aménagements avant la réunion."]
+      }
+    },
+    {
+      "slug": "emergency-preparedness",
+      "title": ["Emergency preparedness", "Preparación para emergencias", "Préparation aux urgences"],
+      "body": ["Keep a leash, water bowl, flashlight, and a list of household contacts where everyone can reach them. The town’s emergency ribbon goes to the active message when an alert is issued. Routine hydrant and street updates live with their departments. This demonstration does not provide live emergency information.", "Guarda una correa, un bebedero, una linterna y una lista de contactos en un lugar accesible. La cinta de emergencia lleva al aviso activo cuando se publica. Las novedades de hidrantes y calles están en sus departamentos. Esta demostración no ofrece información de emergencia en directo.", "Gardez une laisse, une gamelle, une lampe de poche et une liste de contacts à portée de tous. Le bandeau d’urgence ouvre le message actif lorsqu’une alerte est publiée. Les mises à jour courantes figurent dans les services concernés. Cette démonstration ne fournit pas d’informations d’urgence en direct."],
+      "related": ["fire", "water", "public-works"]
+    },
+    {
+      "slug": "transportation",
+      "title": ["Parking and transportation", "Estacionamiento y transporte", "Stationnement et transports"],
+      "body": ["Use the cleared side of a street during a posted snow clearance. Leave crosswalks and hydrants open. The Biscuit Shuttle demo serves Town Hall, the library, and Founders’ Park; use the community calendar for occasional special shuttles.", "Usa el lado despejado de la calle durante una limpieza de nieve anunciada. Deja libres los cruces e hidrantes. La lanzadera Galleta de demostración conecta el ayuntamiento, la biblioteca y el parque de los Fundadores. Consulta el calendario para servicios especiales.", "Utilisez le côté dégagé de la rue pendant le déneigement annoncé. Laissez les passages piétons et les bornes d’incendie libres. La navette Biscuit dessert l’hôtel de ville, la bibliothèque et le parc des Fondateurs. Le calendrier annonce les navettes spéciales."],
+      "related": ["complete-streets", "public-works", "community-calendar"],
+      "updates": [
+        {"title": ["Library shuttle stop moved", "Trasladada la parada de la biblioteca", "Arrêt de la bibliothèque déplacé"], "date": "2026-12-04", "time": "12:10", "detail": ["Board from the east entrance while the west walkway is being repaired.", "Sube en la entrada este mientras se repara el paseo oeste.", "Montez à l’entrée est pendant la réparation de l’allée ouest."]},
+        {"title": ["Snow clearance practice run", "Ensayo de limpieza de nieve", "Exercice de déneigement"], "date": "2026-11-30", "time": "08:30", "detail": ["Crews tested turns on Maple Street and marked a tighter corner for the smaller plow.", "El equipo ensayó giros en la calle del Arce y marcó una esquina estrecha para la quitanieves pequeña.", "L’équipe a testé les virages rue de l’Érable et réservé le virage serré au petit chasse-neige."]}
+      ]
+    },
+    {
+      "slug": "recycling",
+      "title": ["Waste and recycling", "Residuos y reciclaje", "Déchets et recyclage"],
+      "body": ["Separate clean paper and metal tins before the weekend drop-off. Put broken squeaky toys in the repair bin by the swap table and carry out anything the volunteer cannot accept.", "Separa el papel limpio y las latas antes de llevarlos el fin de semana. Pon los juguetes sonoros rotos en la caja de reparación junto a la mesa de intercambio y llévate lo que no acepte el personal voluntario.", "Séparez le papier propre et les boîtes métalliques avant le dépôt du week-end. Mettez les jouets sonores cassés dans le bac de réparation près de la table d’échange et remportez les objets refusés."],
+      "related": ["public-works", "volunteer"],
+      "updates": [
+        {"title": ["Toy repair table returns", "Vuelve la mesa de reparación de juguetes", "Retour de la table de réparation des jouets"], "date": "2026-12-03", "time": "15:00", "detail": ["The next drop-off includes a repair table for balls and fabric toys. Wash them before visiting.", "El próximo punto de recogida tendrá una mesa de reparación de pelotas y juguetes de tela. Lávalos antes de venir.", "Le prochain dépôt comprendra une table de réparation des balles et jouets en tissu. Lavez-les avant de venir."]}
+      ]
+    }
+  ],
+  "community": [
+    {
+      "slug": "parks-trails",
+      "title": ["Parks and trails", "Parques y senderos", "Parcs et sentiers"],
+      "body": ["Founders’ Park has a level walking loop and a water fountain. The quiet loop at Squirrel Ridge is part of a pilot; keep humans leashed outside the fenced run. Read the Parks Commission agenda for the next public hearing about trail access.", "El parque de los Fundadores tiene un circuito llano y un bebedero. El circuito tranquilo de la Loma de las Ardillas forma parte de una prueba. Lleva a los humanos con correa fuera del recinto. Consulta el orden del día de la Comisión de Parques para la próxima audiencia.", "Le parc des Fondateurs possède une boucle de plain-pied et une fontaine. La boucle calme de la crête des Écureuils fait l’objet d’un essai. Gardez les humains en laisse hors de l’enclos. Consultez l’ordre du jour de la commission des parcs pour la prochaine audience."],
+      "related": ["parks-commission", "town-code", "water"],
+      "updates": [
+        {"title": ["Quiet loop trail pilot", "Prueba del circuito tranquilo", "Essai de la boucle calme"], "date": "2026-12-04", "time": "10:00", "detail": ["Temporary signs mark a low-noise route from the Squirrel Ridge trailhead to the lookout bench.", "Los carteles provisionales señalan un recorrido silencioso desde el inicio del sendero hasta el banco del mirador.", "Des panneaux provisoires balisent un parcours calme du départ du sentier au banc du belvédère."]},
+        {"title": ["Founders’ Park gate repaired", "Reparada la puerta del parque de los Fundadores", "Portillon du parc des Fondateurs réparé"], "date": "2026-12-03", "time": "14:00", "detail": ["The human run is open again. Test the latch before letting a human off the leash.", "El recinto de humanos vuelve a estar abierto. Comprueba el cierre antes de soltar a un humano.", "L’enclos des humains a rouvert. Vérifiez le loquet avant de détacher un humain."]}
+      ]
+    },
+    {
+      "slug": "library",
+      "title": ["Dogpelier Public Library", "Biblioteca Pública de Dogpelier", "Bibliothèque publique de Dogpelier"],
+      "body": ["Find large-print books, a quiet reading room, and a shelf of local history. Four paws can borrow up to four books. Ask at the low desk for help finding meeting records or using the catalogue.", "Encuentra libros en letra grande, una sala de lectura tranquila y una estantería de historia local. Cuatro patas pueden llevarse hasta cuatro libros. Pide ayuda en el mostrador bajo para buscar actas o usar el catálogo.", "Trouvez des livres en gros caractères, une salle de lecture calme et un rayon d’histoire locale. Quatre pattes peuvent emprunter jusqu’à quatre livres. Demandez au comptoir bas de l’aide pour trouver des procès-verbaux ou utiliser le catalogue."],
+      "related": ["historic-preservation", "accessibility"],
+      "calendar": true,
+      "updates": [
+        {"title": ["Read to a patient greyhound", "Lee a un galgo paciente", "Lire à un lévrier patient"], "date": "2027-01-11", "time": "16:00", "detail": ["Meet in the quiet room. Bring a short book or pick one at the desk.", "Reúnete en la sala tranquila. Trae un libro corto o elige uno en el mostrador.", "Rendez-vous dans la salle calme. Apportez un livre court ou choisissez-en un au comptoir."]},
+        {"title": ["Town archive help desk", "Ayuda con el archivo municipal", "Permanence d’aide aux archives"], "date": "2027-01-16", "time": "11:00", "detail": ["Bring the title or rough date of a town record to practice using the public archive.", "Trae el título o una fecha aproximada de un documento para practicar con el archivo público.", "Apportez le titre ou une date approximative d’un document pour apprendre à utiliser les archives publiques."]}
+      ]
+    },
+    {
+      "slug": "recreation",
+      "title": ["Recreation programs", "Programas recreativos", "Programmes de loisirs"],
+      "body": ["The recreation crew offers small-group clinics. Borrow equipment at the session and tell the volunteer if you need a quiet place to try the activity first.", "El equipo ofrece talleres en grupos pequeños. Puedes pedir prestado el equipo y avisar si necesitas un lugar tranquilo para probar la actividad.", "L’équipe propose des ateliers en petits groupes. Empruntez le matériel sur place et dites au bénévole si vous souhaitez essayer l’activité d’abord dans un endroit calme."],
+      "related": ["parks-trails", "youth-advisory", "community-calendar"],
+      "calendar": true,
+      "updates": [
+        {"title": ["Winter fetch clinic", "Taller de invierno de buscar la pelota", "Atelier d’hiver de rapport de balle"], "date": "2027-01-17", "time": "10:00", "detail": ["Founders’ Park. The first half hour is quiet and the loaner balls have no squeakers.", "Parque de los Fundadores. La primera media hora es tranquila y las pelotas de préstamo no tienen silbato.", "Parc des Fondateurs. La première demi-heure est calme et les balles de prêt sont silencieuses."]},
+        {"title": ["Leash practice for humans", "Práctica de correa para humanos", "Initiation à la laisse pour humains"], "date": "2027-01-23", "time": "11:15", "detail": ["Meet by the fenced human run. Walk one short loop with a volunteer.", "Reúnete junto al recinto de humanos. Da una vuelta corta con un voluntario.", "Rendez-vous près de l’enclos des humains. Faites une courte boucle avec un bénévole."]}
+      ]
+    },
+    {
+      "slug": "arts-culture",
+      "title": ["Arts and culture", "Arte y cultura", "Arts et culture"],
+      "body": ["Local artists display work in the Town Hall foyer. The Biscuit Square mural is a proposal, and the Public Art Commission has requested a tactile sample before making a recommendation.", "El vestíbulo del ayuntamiento acoge obras de artistas locales. El mural de la Plaza de la Galleta es una propuesta y la Comisión de Arte Público ha pedido una muestra táctil antes de recomendarlo.", "Des artistes locaux exposent dans le hall de l’hôtel de ville. La fresque de la place du Biscuit est à l’étude. La commission d’art public a demandé un échantillon tactile avant de se prononcer."],
+      "related": ["public-art-commission", "community-grants", "visitor-guide"],
+      "calendar": true,
+      "updates": [
+        {"title": ["Tactile mural open studio", "Taller abierto de mural táctil", "Atelier ouvert de fresque tactile"], "date": "2027-01-30", "time": "13:00", "detail": ["Meet in the Town Hall foyer to try the sample textures and comment on the design.", "Ven al vestíbulo del ayuntamiento para probar las texturas y comentar el diseño.", "Venez dans le hall de l’hôtel de ville essayer les textures et donner votre avis sur le projet."]}
+      ]
+    },
+    {
+      "slug": "volunteer",
+      "title": ["Volunteer and board vacancies", "Voluntariado y vacantes", "Bénévolat et postes vacants"],
+      "body": ["Volunteer applicants can speak with Clerk Biscuit about open seats and which meetings to observe. Bring the name of the board you are interested in and the time you can offer. These are fictional roles for the demonstration.", "Las personas interesadas pueden consultar a la secretaria Biscuit sobre vacantes y reuniones a las que asistir. Indica la junta que te interesa y el tiempo que puedes ofrecer. Son puestos ficticios de demostración.", "Les personnes intéressées peuvent demander à la greffière Biscuit quels postes sont vacants et quelles séances observer. Indiquez le comité qui vous intéresse et le temps dont vous disposez. Ces postes sont fictifs."],
+      "related": ["public-art-commission", "tree-board", "youth-advisory", "town-clerk"],
+      "updates": [
+        {"title": ["Public art alternate seat", "Puesto suplente en Arte Público", "Poste suppléant en art public"], "date": "2026-12-03", "time": "13:00", "detail": ["The commission seeks a volunteer to fill in when a member is away. Observe the February meeting to learn the role.", "La comisión busca a alguien que sustituya a miembros ausentes. Asiste a la reunión de febrero para conocer la función.", "La commission cherche un bénévole pour remplacer les membres absents. Assistez à la séance de février pour découvrir le rôle."]},
+        {"title": ["Spring tree watering crew", "Equipo de riego de árboles en primavera", "Équipe d’arrosage du printemps"], "date": "2026-12-04", "time": "10:30", "detail": ["The Tree Board is lining up pairs to check young trees along Maple Street after planting.", "La Junta de Arbolado organiza parejas para cuidar los árboles jóvenes de la calle del Arce tras la plantación.", "Le comité des arbres forme des binômes pour surveiller les jeunes arbres rue de l’Érable après leur plantation."]}
+      ]
+    },
+    {
+      "slug": "community-calendar",
+      "title": ["Community calendar", "Calendario comunitario", "Calendrier communautaire"],
+      "body": ["Browse townwide events here. For agendas, locations, and scheduled hearings of individual boards, open the committee directory and choose the body you want to follow.", "Consulta aquí los eventos del municipio. Para ver órdenes del día, lugares y audiencias de cada junta, abre el directorio de comités y elige el organismo que deseas seguir.", "Consultez ici les événements municipaux. Pour les ordres du jour, les lieux et les audiences de chaque comité, ouvrez le répertoire et choisissez l’organisme que vous souhaitez suivre."],
+      "related": ["library", "recreation", "arts-culture"],
+      "calendar": true,
+      "updates": [
+        {"title": ["Winter biscuit exchange", "Intercambio invernal de galletas", "Échange hivernal de biscuits"], "date": "2027-01-09", "time": "10:00", "detail": ["Biscuit Square. Bring a labeled sample and take the special shuttle from the library if the hill is icy.", "Plaza de la Galleta. Trae una muestra etiquetada y toma la lanzadera especial desde la biblioteca si hay hielo en la cuesta.", "Place du Biscuit. Apportez un échantillon étiqueté et prenez la navette spéciale depuis la bibliothèque si la pente est glacée."]},
+        {"title": ["Squirrel Ridge trail walk", "Paseo por la Loma de las Ardillas", "Promenade à la crête des Écureuils"], "date": "2027-01-16", "time": "14:00", "detail": ["Walk the quiet loop with a park volunteer before the public hearing. Plan for a short, unpaved route.", "Recorre el circuito tranquilo con un voluntario antes de la audiencia pública. Es un trayecto corto sin pavimentar.", "Parcourez la boucle calme avec un bénévole avant l’audience publique. Le trajet est court et non revêtu."]},
+        {"title": ["How town meetings work", "Cómo funcionan las reuniones municipales", "Comment se déroulent les réunions municipales"], "date": "2027-01-19", "time": "16:00", "detail": ["The clerk explains agendas, public comment, and what happens after a vote at the library help desk.", "En la biblioteca, la secretaria explica los órdenes del día, los comentarios del público y lo que sucede después de votar.", "À la bibliothèque, la greffière explique les ordres du jour, les interventions du public et les suites d’un vote."]}
+      ]
+    },
+    {
+      "slug": "visitor-guide",
+      "title": ["Visitor guide", "Guía para visitantes", "Guide des visiteurs"],
+      "body": ["Start at Biscuit Square, take the level path to Founders’ Park, then walk past the old mill to the library. Refill water bottles at the park fountain. A site of this name, its facilities, and its rules are all fictional.", "Empieza en la Plaza de la Galleta, toma el camino llano al parque de los Fundadores y pasa por el molino antiguo hasta la biblioteca. Rellena las botellas en el bebedero del parque. El lugar, sus instalaciones y sus normas son ficticios.", "Partez de la place du Biscuit, prenez le chemin de plain-pied vers le parc des Fondateurs, puis passez par l’ancien moulin jusqu’à la bibliothèque. Remplissez vos bouteilles à la fontaine du parc. Le lieu, les installations et les règlements sont fictifs."],
+      "related": ["parks-trails", "transportation", "library"]
+    }
+  ]
+}

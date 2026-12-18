@@ -36,13 +36,23 @@ In whole-site JSON and XML exports, each published document has an `original` do
 
 Record Viewer entries use the local date and time the event took place. Earlier entries can display the date alone. Public change history at `/trust` links to before-and-after comparisons. Collection downloads use the collection title as the filename.
 
+Document collection PDFs use the public reader’s formatting for transcripts marked as Markdown. Headings, lists, code, tables and clickable links appear in the combined download. Original files, their fingerprints and the source transcripts in data exports remain unchanged.
+
+## Public traffic reports
+
+Add **Traffic** in the page editor for today’s running totals, monthly reports, daily statistics and downloads. Run `sovereignty --db data/muni.sqlite3 traffic-report > traffic.csv` for the private hourly breakdown. The site backup includes traffic. The spare gets hourly checkpoints and signed sites publish one daily report to witnesses. [Traffic reporting and failover](docs/traffic.md)
+
+The widget names the site and separates counts by published virtual host, including downloads and document reports. Admin requests, previews and public requests with valid staff sessions are excluded. A separate public hostname receives no staff cookie and counts anonymous visits normally.
+
+Upgrade witness readers and the spare before upgrading the primary to schema 21. Witness readers need support for audit operation 5 and its host-specific dictionary entries. The first startup imports an existing adjacent statistics file on the primary.
+
 ## Public HTTP revalidation
 
-Clients can save the `ETag` from a public GET and send it back in `If-None-Match`. Stable public responses use `Cache-Control: private, no-cache` so browsers revalidate before reuse. After the first request, matching GETs return `304 Not Modified` and HEAD requests return headers without opening SQLite, rendering pages or reading document bytes. For a download that must match a specific version, send a strong tag in `If-Match`. A mismatch returns `412 Precondition Failed` before the document is copied.
+Clients can save the `ETag` from a public GET and send it back in `If-None-Match`. Stable public responses use `Cache-Control: private, no-cache` so browsers revalidate before reuse. After the first request, matching GETs return `304 Not Modified` and HEAD requests return headers without opening SQLite, rendering pages or reading document bytes. Neither counts as a traffic read. For a download that must match a specific version, send a strong tag in `If-Match`. A mismatch returns `412 Precondition Failed` before any requested PDF range is copied.
 
 Each server keeps a least-recently-used index of public response headers in memory, budgeted at 8 MiB per database. Keys distinguish hosts, paths and languages. Commits invalidate the index. A filesystem metadata check on the database and its write-ahead log also detects changes from a separate publisher. Unrelated writes may cause extra revalidation. Content hashes remain stable across restarts. Weak validators for streamed calendars, sitemaps and exports can change after a write or restart, allowing downloads to stream without buffering.
 
-Requests carrying cookies or credentials, private pages, weather, scheduled notices and month views bypass the index. An active alert with an expiration also disables reuse so an expired warning cannot linger.
+Requests carrying cookies or credentials, private pages, live counters, weather, scheduled notices and month views bypass the index. An active alert with an expiration also disables reuse so an expired warning cannot linger.
 
 ## Virtual hosts
 
@@ -56,6 +66,10 @@ One municipality can serve several public hostnames from the same database. For 
 The whole-site JSON and XML exports from any public hostname include every published host mapping under `virtual_hosts` when present. Each entry contains its `id`, `hostname` and `home` page ID. The primary page is in `settings.home`. The primary and staff origins remain deployment settings.
 
 **Upgrade spares and witness tools before publishing the first virtual host.** On installations with public signing, each host publication or removal produces a separate event on the shared chain. A payload witness can recover all published mappings and content from any one public hostname. A chain-only witness retains the event history. See [witness setup and recovery](docs/admin-and-witness.md).
+
+## Self-host the Sovereignty website
+
+[The editable site and setup guide](demos/README.md#sovereignty-website) cover the landing page and nine feature pages in English, Spanish and Canadian French. After building, use `target/debug/sovereignty --db data/sovereignty.sqlite3 init-sovereignty` with a new file and a bootstrap password. The initializer publishes the site through the regular change set workflow.
 
 ## Dogpelier citizen demo
 
@@ -80,6 +94,8 @@ Customer deployments can serve public and admin HTTPS directly from one TLS 1.3 
 | `MUNI_PUBLIC_ORIGIN`, `MUNI_ADMIN_ORIGIN` | Full external origins, including scheme and port where relevant. The admin origin enables secure cookies when it uses HTTPS. |
 | `MUNI_PUBLIC_HTTP_ORIGIN` | Override the public HTTP origin when the external address differs from the native HTTP listener. |
 | `MUNI_SESSION_KEY` | Shared hex-encoded random key of at least 32 bytes. Set it on both instances to preserve sessions after restart or promotion. |
+| `MUNI_SIGNING_KEY` | Owner-only ML-DSA-87 signing key file. Follow the [one-time audit initialization procedure](docs/admin-and-witness.md#municipal-administrator) before starting a signed primary. |
+| `MUNI_PUBLISHER_WITNESS_OPERATOR` | Optional public operator name for the publisher’s own witness. Set it only when running such a witness. The label makes no claim about uptime or independent observation. |
 | `MUNI_ROLE` | Initial node role. Use `spare` on a blank replacement. The database stores the role after initialization. |
 | `MUNI_CLUSTER` | Shared site replication identifier. |
 | `MUNI_REPLICATION_BIND` | Dedicated mutual TLS listener address. |
@@ -174,7 +190,9 @@ When a placement has incoming links, **Remove** lists the affected pages and off
 
 The banner search bar and the standalone **Search** widget search approved public pages, widgets, documents, and records. Document and record viewer search is scoped to the current collection. Search combines typo-tolerant keyword matching with BGE-small-en-v1.5 semantic ranking for English-language intent. It returns links to municipal content.
 
-Run `make search-model` on each application node before startup to install the pinned [BAAI BGE model](https://huggingface.co/BAAI/bge-small-en-v1.5). The download is about 133 MB. Set `MUNI_SEARCH_MODEL` to use a different directory for the same verified model files. Search runs in the Rust process on the CPU. Keyword and typo matching are available while embeddings build or when the model is absent.
+Structured results include the record type, public calendar or collection and localized date in the link so readers can distinguish recurring meetings. Meeting and event dates take precedence over the publication time. Undated items use the public timestamp of that revision when one exists. A collection without a title uses its page name. The excerpt uses published text, including accessible document text where available. Changing languages keeps the query and collection. Try [selectboard](https://gullinkambi-vermont.goblinreactor.com/search?q=selectboard) and [sno plowing](https://gullinkambi-vermont.goblinreactor.com/search?q=sno+plowing) in the fictional town demo.
+
+Run `make search-model` on each application node before startup to install the pinned [BAAI BGE model](https://huggingface.co/BAAI/bge-small-en-v1.5). The download is about 133 MB. Set `MUNI_SEARCH_MODEL` to use a different directory for the same verified model files. Search runs in the Rust process on the CPU. The HTTP listeners start without waiting for the model to load. Keyword and typo matching work during model loading and indexing. If the model is missing or verification fails, the server logs the reason and continues with keyword search.
 
 SQLite stores search entries by object type, stable object ID, and language. It stores vectors by content fingerprint and model version. Search resolves current ownership and URLs at read time. Moving documents or widgets and changing page URLs preserves their existing vectors. The background worker processes published changes and reuses the persisted cache on restart. Each hot spare builds its own cache from replicated public content.
 
@@ -189,6 +207,12 @@ Add a **Service Guide** widget for a task such as getting a dog license. Enter t
 Use **Editing language** to enter translations. Publish the guide in a change set. Find it in the destination picker under **Widgets → Service Guide** to link to a particular placement from a menu or another widget. Published guides appear in site search and in the full-site JSON and XML exports.
 
 ## Calendar views
+
+Try [Gullinkambi, Vermont](demos/README.md#gullinkambi-vermont) for a two-year demo with seven calendars and three boards’ weekly minutes.
+
+In **Settings → Shared calendars**, name each calendar and define the event fields they share. Save the settings to your change set. In **Records**, select the calendar and add events. In **Pages**, add a Calendar widget and check one or more entries under **Calendars to display**. A department can show its own schedule while a townwide widget merges several schedules. Both views use the same records, so an edit or cancellation appears everywhere after publication.
+
+A calendar stays in Settings when its last widget is removed. Its events become public again when a published widget selects it. Existing widgets with their own fields or records continue to use their original data. Use a new widget for shared calendars.
 
 Edit a Calendar widget under **Pages** and choose **Event list** or **Month** under **Default calendar view**. Save the page to a change set and publish it. Existing calendars start in list view. The default follows the shared widget across its placements.
 
@@ -249,9 +273,9 @@ Use **Settings** to enter the site name in each publication language and enable 
 
 Drag an image's corner to change its displayed width. Focus the corner and use the arrow keys, or activate it to enter a percentage. To make an image clickable, use the image's **Link image** button or select the image and choose **Link** in the toolbar. Give the link a label that describes its destination. Drag a table column divider or use **Column width** with the cursor in a cell. A sized image is relative to its container and follows the width of its table cell. Undo and redo work on the editor's changes. Image description and transcription remain separate. Use the description for what the image conveys and the transcription for words visible in it. Both can be provided. [WAI image guidance](https://www.w3.org/WAI/tutorials/images/complex/)
 
-New image uploads use SHA3-512 identifiers. The upload dialog shows available disk space, including reclaimable cache space when the database and cache share a filesystem. Staff can choose lossless JPEG optimization, which preserves JPEG metadata and saves the optimized baseline JPEG as the uploaded original.
+New image uploads use SHA3-512 identifiers. The upload dialog shows available disk space, including reclaimable cache space when the database and cache share a filesystem. JPEG uploads keep the selected file byte for byte by default. Select lossless optimization (`POST /api/uploads?optimize_jpeg=true`) to run `jpegtran` with metadata copying and save the resulting baseline JPEG as the original. The server hashes that result. If baseline conversion fails, staff can retry with optimization unchecked.
 
-One background worker compresses stored JPEGs with Lepton and verifies each round trip byte for byte before replacing the storage representation. Public downloads, audit fingerprints, and replication still use the original JPEG bytes. Responsive JPEG renditions use libjpeg-turbo’s scaled IDCT and stream scanline output. Progressive files begin emitting resized pixels once the decoder has read the scans it needs for the final image.
+One background worker compresses stored JPEGs with Lepton. It keeps the JPEG itself unless the decoded bytes match the original exactly and their hash matches the asset identifier. Public downloads, audit fingerprints, and replication still use the original JPEG bytes. Responsive JPEG renditions use libjpeg-turbo’s scaled IDCT and stream scanline output. Progressive files begin emitting resized pixels once the decoder has read the scans it needs for the final image.
 
 The on-disk image cache beside the database retains renditions and decoded Lepton originals. `MUNI_IMAGE_CACHE_BYTES` and `MUNI_IMAGE_CACHE_RESERVE_BYTES` set its budget and free-disk reserve. The defaults are 512 MiB and 128 MiB. Set the cache budget to zero to disable caching. Whole-site exports mark image download URLs with `?nocache`, which can use existing cache entries and skips adding new ones.
 

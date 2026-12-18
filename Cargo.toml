@@ -5,6 +5,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [dependencies]
+roxmltree = "0.21"
 anyhow = "1.0"
 ammonia = "4.1"
 muni-audit-protocol = { path = "crates/audit-protocol" }
@@ -53,10 +54,15 @@ strsim = "0.11"
 similar = "2.7"
 unicode-normalization = "0.1"
 unicode_categories = "0.1"
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [build-dependencies]
+tar = { version = "0.4.46", default-features = false }
 cc = "1"
 pkg-config = "0.3"
+
+[dev-dependencies]
+muni-witness = { path = "crates/witness" }
 
 [workspace]
 members = ["crates/audit-protocol", "crates/witness"]

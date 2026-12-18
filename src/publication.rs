@@ -1,34 +1,48 @@
-use std::fmt::Write as _;
-
 use anyhow::{Result, ensure};
 use axum::{
     Router,
     body::Body,
-    extract::{Path, Query},
     http::{HeaderValue, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use bytes::Bytes;
 use rusqlite::{Connection, params};
-use serde::Deserialize;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::{
     App, Error, Web,
     model::{self, Document, OrdinanceItem, Record, Text, WidgetBody},
-    public::{Site, esc, local_url, template, tr},
+    public::{Site, esc, local_url, tr},
     store::{self, Store},
 };
 
 pub fn router() -> Router<App> {
     Router::new()
         .route("/sitemap.xml", get(sitemap))
-        .route("/{file}", get(sitemap_part))
         .route("/llms.txt", get(llms))
         .route("/llmsfull.txt", get(llms_full))
         .route("/llms-full.txt", get(llms_full))
-        .route("/trust", get(trust))
+        .route("/trust", get(crate::history::trust))
+        .route(
+            "/trust/witness.tar",
+            get(|| async {
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/x-tar"),
+                        (
+                            header::CONTENT_DISPOSITION,
+                            "attachment; filename=sovereignty-witness.tar",
+                        ),
+                    ],
+                    include_bytes!(concat!(env!("OUT_DIR"), "/witness.tar")).as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/trust/protocol",
+            get(|| async { include_str!("../docs/public-audit-v1.md") }),
+        )
         .route(
             "/trust/{sequence}/{kind}/{id}",
             get(crate::history::compare),
@@ -187,19 +201,35 @@ impl<'a> Files<'a> {
             } else {
                 local_url(path, lang)
             };
-            let url = format!("{}{path}", self.origin);
-            let title = localized(site, title, lang);
-            let title = markdown_label(title);
-            self.add_url(&path)?;
-            if directory && primary {
-                self.write("llms.txt", &format!("- [{title}]({url})\n"))?;
-            }
-            let body = body(lang);
-            self.write(
-                "llmsfull.txt",
-                &format!("\n## {title}\n\n<{url}>\n\n{}\n", body.trim()),
+            self.localized_entry(
+                &path,
+                localized(site, title, lang),
+                &body(lang),
+                directory && primary,
             )?;
         }
+        Ok(())
+    }
+
+    fn localized_entry(
+        &mut self,
+        path: &str,
+        title: &str,
+        body: &str,
+        directory: bool,
+    ) -> Result<()> {
+        let url = format!("{}{path}", self.origin);
+
+        let title = markdown_label(title);
+        self.add_url(path)?;
+        if directory {
+            self.write("llms.txt", &format!("- [{title}]({url})\n"))?;
+        }
+
+        self.write(
+            "llmsfull.txt",
+            &format!("\n## {title}\n\n<{url}>\n\n{}\n", body.trim()),
+        )?;
         Ok(())
     }
 }
@@ -268,7 +298,28 @@ fn build_files(conn: &Connection, site: &Site, origin: &str, prefix: &str) -> Re
     }
     for (id, page) in &site.pages {
         if let Some(path) = site.path(id) {
-            files.entry(site, &path, &page.title, |_| String::new(), true, None)?;
+            for lang in &site.settings.languages {
+                let public_path = page
+                    .presentation
+                    .as_ref()
+                    .and_then(|m| m.paths.get(lang))
+                    .unwrap_or(&path);
+                let primary = lang == &site.settings.default_language;
+                let body = crate::layout::nodes(page)
+                    .flat_map(|b| [&b.text, &b.alt])
+                    .filter_map(|v| v.get(lang))
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let translated;
+                let url = if !primary && public_path == &path {
+                    translated = local_url(&path, lang);
+                    &translated
+                } else {
+                    public_path
+                };
+                files.localized_entry(url, localized(site, &page.title, lang), &body, primary)?;
+            }
         }
     }
     files.write(
@@ -280,6 +331,10 @@ fn build_files(conn: &Connection, site: &Site, origin: &str, prefix: &str) -> Re
     files.add_url("/trust")?;
     files.add_url("/exports")?;
     for widget in site.widgets() {
+        // Layout blocks are published in page order at the page's public URL.
+        if matches!(widget.body, WidgetBody::Layout { .. }) {
+            continue;
+        }
         if let WidgetBody::Notice { starts, ends, .. } = &widget.body
             && (!starts.is_empty() || !ends.is_empty())
         {
@@ -345,7 +400,7 @@ fn build_files(conn: &Connection, site: &Site, origin: &str, prefix: &str) -> Re
     })?;
     store::for_each(conn, "record", |id, value| {
         let record: Record = model::decode(value, "record")?;
-        let Some(widget) = site.widget(&record.widget) else {
+        let Some(widget) = site.record_viewer(&record.widget) else {
             return Ok(());
         };
         let (WidgetBody::Records { fields } | WidgetBody::Calendar { fields }) = &widget.body
@@ -407,7 +462,7 @@ async fn sitemap(app: App) -> Web<Response> {
     serve(app.store, "sitemap.xml".into(), "application/xml").await
 }
 
-async fn sitemap_part(app: App, Path(name): Path<String>) -> Web<Response> {
+pub(crate) async fn sitemap_part(app: App, name: String) -> Web<Response> {
     let valid = name
         .strip_prefix("sitemap-")
         .and_then(|s| s.strip_suffix(".xml"))
@@ -487,150 +542,4 @@ async fn serve(store: Store, name: String, mime: &'static str) -> Web<Response> 
         Body::from_stream(stream),
     )
         .into_response())
-}
-
-#[derive(Deserialize)]
-struct HistoryQuery {
-    lang: Option<String>,
-    before: Option<i64>,
-}
-
-async fn trust(app: App, Query(query): Query<HistoryQuery>) -> Web<Html<String>> {
-    let mut conn = app.store.read()?;
-    let tx = conn.transaction().map_err(anyhow::Error::from)?;
-    let site = Site::load(&tx)?;
-    let lang = site.lang(query.lang.as_deref());
-    let title = tr(lang, "Public change history");
-    let mut body = format!(
-        "<h1>{title}</h1><p>{}</p>
-        <p class=\"row\"><a href=\"/exports/site.json\">{}</a>
-        <a href=\"/exports/site.xml\">{}</a></p>",
-        tr(lang, "Review changes published on this municipal website."),
-        tr(lang, "Download current site (JSON)"),
-        tr(lang, "Download current site (XML)"),
-    );
-    if let Some((identity, _)) = crate::audit::identity(&tx)? {
-        let fingerprint = hex::encode(identity.key);
-        let _ = write!(
-            body,
-            "<section><h2>{}</h2>
-            <p>{} <code>{fingerprint}</code></p><p>{} {}</p><p>{}</p>
-            <p class=\"row\"><a href=\"/audit/head\">{}</a>
-            <a href=\"/audit/genesis\">{}</a> <a href=\"/audit/export\">{}</a></p></section>",
-            tr(lang, "Independent verification"),
-            tr(lang, "Municipal key fingerprint"),
-            tr(
-                lang,
-                "Confirm this fingerprint through a separate municipal channel before trusting it."
-            ),
-            tr(
-                lang,
-                "Witnesses retain and verify signed checkpoints from this site independently. A checkpoint authenticates the history it covers. It cannot establish whether every real-world event was recorded."
-            ),
-            tr(
-                lang,
-                "Witness collection is optional for this installation."
-            ),
-            tr(lang, "Signed audit head"),
-            tr(lang, "Genesis record"),
-            tr(lang, "Download signed history"),
-        );
-    }
-    let mut stmt = tx
-        .prepare(
-            "SELECT sequence, kind, id, action, published_at, author, approver FROM public_history
-         WHERE sequence IN (SELECT DISTINCT sequence FROM public_history
-              WHERE (?1 IS NULL OR sequence < ?1) ORDER BY sequence DESC LIMIT 26)
-         ORDER BY sequence DESC, kind, id",
-        )
-        .map_err(anyhow::Error::from)?;
-    let mut rows = stmt.query([query.before]).map_err(anyhow::Error::from)?;
-    let mut last = None;
-    let mut count = 0;
-    let mut older = false;
-    body.push_str("<ol class=\"items\">");
-    while let Some(row) = rows.next().map_err(anyhow::Error::from)? {
-        let sequence: i64 = row.get(0).map_err(anyhow::Error::from)?;
-        if last != Some(sequence) {
-            if count == 25 {
-                older = true;
-                break;
-            }
-            if last.is_some() {
-                body.push_str("</ul></li>");
-            }
-            last = Some(sequence);
-            count += 1;
-            let date: String = row.get(4).map_err(anyhow::Error::from)?;
-            let author: String = row.get(5).map_err(anyhow::Error::from)?;
-            let approver: String = row.get(6).map_err(anyhow::Error::from)?;
-            let author = if author.is_empty() {
-                tr(lang, "Municipal staff")
-            } else {
-                &author
-            };
-            let date = esc(&date);
-            let _ = write!(
-                body,
-                "<li><h2><time datetime=\"{date}\">{date}</time></h2><p>{} {}",
-                tr(lang, "Prepared by"),
-                esc(author)
-            );
-            if !approver.is_empty() {
-                let _ = write!(body, " · {} {}", tr(lang, "Approved by"), esc(&approver));
-            }
-            body.push_str("</p><ul>");
-        }
-        let kind: String = row.get(1).map_err(anyhow::Error::from)?;
-        let id: String = row.get(2).map_err(anyhow::Error::from)?;
-        let action: String = row.get(3).map_err(anyhow::Error::from)?;
-        let resource_kind = kind;
-        let kind = match resource_kind.as_str() {
-            "settings" => "site settings",
-            "virtual_host" => "virtual host",
-            "emergency" => "the emergency message",
-            "page" => "page",
-            "document" => "document",
-            "record" => "record",
-            "ordinance_item" => "ordinance item",
-            _ => continue,
-        };
-        let action = tr(lang, &action);
-        let kind = tr(lang, kind);
-        if matches!(lang.split('-').next(), Some("es" | "fr")) {
-            let _ = write!(body, "<li>{kind} · {}", esc(action));
-        } else {
-            let _ = write!(body, "<li>{} {kind}", esc(action));
-        }
-        if model::identifier(&id) {
-            let _ = write!(body, " <code>{id}</code>");
-        }
-        let href = local_url(&format!("/trust/{sequence}/{resource_kind}/{id}"), lang);
-        let _ = write!(
-            body,
-            " · <a href=\"{}\">{}</a></li>",
-            esc(&href),
-            tr(lang, "View change")
-        );
-    }
-    if last.is_some() {
-        body.push_str("</ul></li>");
-    }
-    body.push_str("</ol>");
-    if last.is_none() {
-        let _ = write!(
-            body,
-            "<p>{}</p>",
-            tr(lang, "No published changes on this page.")
-        );
-    }
-    if let Some(last) = last.filter(|_| older) {
-        let href = esc(&local_url(&format!("/trust?before={last}"), lang));
-        let _ = write!(
-            body,
-            "<p><a href=\"{href}\">{}</a></p>",
-            tr(lang, "Older changes")
-        );
-    }
-    Ok(template(&site, lang, title, "/trust", body))
 }

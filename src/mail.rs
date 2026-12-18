@@ -164,3 +164,39 @@ fn smtp(value: &str, from: &str, to: &str, message: &str) -> Result<()> {
     ensure!(status.success(), "SMTP delivery failed ({status})");
     Ok(())
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    use super::*;
+
+    #[test]
+    fn mail_transfer_agent_receives_a_recovery_link() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let program = dir.path().join("sendmail");
+        fs::write(
+            &program,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"${0%/*}/envelope\"\ncat > \"${0%/*}/message.eml\"\n",
+        )?;
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700))?;
+        let from = "no-reply@example.test";
+        let to = "reader@example.test";
+        let url = "https://example.test/account/email/id/secret";
+        let email = message(
+            from,
+            to,
+            "Reset your citizen account password",
+            &format!("Follow this link\n\n{url}"),
+        );
+        sendmail(&program, from, to, &email)?;
+        assert_eq!(
+            fs::read_to_string(dir.path().join("envelope"))?,
+            format!("-i\n-f\n{from}\n--\n{to}\n")
+        );
+        assert_eq!(fs::read_to_string(dir.path().join("message.eml"))?, email);
+        assert!(email.contains(&format!("\r\n\r\nFollow this link\r\n\r\n{url}\r\n")));
+        assert!(address("reader@example.test\nBcc: victim@example.test").is_none());
+        Ok(())
+    }
+}

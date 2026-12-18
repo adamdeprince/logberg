@@ -584,3 +584,124 @@ async fn updates(State(app): State<App>, mut request: Request) -> Web<Response> 
     });
     Ok(response)
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    use hyper_util::service::TowerToHyperService;
+    use tokio_tungstenite::{client_async, tungstenite::client::IntoClientRequest};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn staff_websocket_receives_live_queue_status() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let store = crate::store::Store::open(directory.path().join("town.sqlite3"), "primary")?;
+        crate::workflow::bootstrap(&store, "admin", Some("test-muni-passphrase"))?;
+        let app = crate::tests::app(store.clone())?;
+        let queue = app.ocr.clone();
+        let cookie = app.auth.login(&store, "admin", "test-muni-passphrase")?;
+        let (_, admin) = crate::routers(app);
+        let (client, server) = tokio::io::duplex(8192);
+        let connection = tokio::spawn(async move {
+            hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(server), TowerToHyperService::new(admin))
+                .with_upgrades()
+                .await
+        });
+        let mut request = "ws://admin.example.test/api/ocr/updates".into_client_request()?;
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.split(';').next().unwrap().parse()?);
+        request
+            .headers_mut()
+            .insert(header::ORIGIN, "https://admin.example.test".parse()?);
+        let (mut socket, _) = client_async(request, client).await?;
+        let next_status = async |socket: &mut WebSocketStream<tokio::io::DuplexStream>| -> Result<serde_json::Value> {
+            loop {
+                let frame = tokio::time::timeout(Duration::from_secs(5), socket.next())
+                    .await?.context("OCR status socket closed")??;
+                if let Message::Text(text) = frame {
+                    return Ok(serde_json::from_str(&text)?);
+                }
+            }
+        };
+        assert_eq!(next_status(&mut socket).await?["remaining_pages"], 0);
+        queue.shared.updates.send_replace(Status {
+            remaining_pages: 9,
+            average_seconds: Some(2.0),
+        });
+        let update = next_status(&mut socket).await?;
+        assert_eq!(update["remaining_pages"], 9);
+        assert_eq!(update["average_seconds"], 2.0);
+        socket.close(None).await?;
+        connection.await??;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn queue_counts_pages_and_reuses_one_worker() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let python = dir.path().join("worker");
+        let gate = dir.path().join("start");
+        let trace = dir.path().join("trace");
+        fs::write(
+            &python,
+            r#"#!/bin/sh
+log="${0%/*}/trace"
+gate="${0%/*}/start"
+printf 'started\n' >> "$log"
+while IFS= read -r request; do
+  while [ ! -f "$gate" ]; do sleep 0.02; done
+  printf '%s\n' "$request" >> "$log"
+  printf '{"text":"Read the page"}\n'
+done
+"#,
+        )?;
+        fs::set_permissions(&python, fs::Permissions::from_mode(0o700))?;
+        let queue = Queue::new();
+        let mut updates = queue.shared.updates.subscribe();
+        let first = NamedTempFile::new()?;
+        let second = NamedTempFile::new()?;
+        let first_path = first.path().to_owned();
+        let second_path = second.path().to_owned();
+        let a = queue.submit("first".into(), first, false, 1, python.clone())?;
+        let b = queue.submit("second".into(), second, false, 1, python)?;
+        assert_eq!(a.pages_ahead, 0);
+        assert_eq!(b.pages_ahead, 1);
+        assert_eq!(updates.borrow().remaining_pages, 2);
+        fs::write(gate, "")?;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                updates.changed().await?;
+                if queue.shared.state.lock().unwrap().jobs[&b.id]
+                    .result
+                    .is_some()
+                {
+                    return Ok::<(), anyhow::Error>(());
+                }
+            }
+        })
+        .await??;
+        assert_eq!(updates.borrow().remaining_pages, 0);
+        assert!(updates.borrow().average_seconds.is_some());
+        let state = queue.shared.state.lock().unwrap();
+        for id in [a.id, b.id] {
+            let result = state.jobs[&id].result.as_ref().unwrap().as_ref().unwrap();
+            assert_eq!(fs::read_to_string(result.path())?, "Read the page\n");
+        }
+        let log = fs::read_to_string(trace)?;
+        let mut lines = log.lines();
+        assert_eq!(lines.next(), Some("started"));
+        assert!(lines.next().unwrap().contains(first_path.to_str().unwrap()));
+        assert!(
+            lines
+                .next()
+                .unwrap()
+                .contains(second_path.to_str().unwrap())
+        );
+        assert_eq!(lines.next(), None);
+        Ok(())
+    }
+}

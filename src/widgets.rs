@@ -223,6 +223,9 @@ fn from_page(page: &Page) -> Links {
     let mut found = Links::new();
     for widget in page.rows.iter().flatten() {
         match &widget.body {
+            WidgetBody::Layout { block } => {
+                found.extend(block.walk().filter_map(|b| link_ref(&b.target)))
+            }
             WidgetBody::Content { html, .. } => from_html(html, &mut found),
             WidgetBody::Blog { posts } => posts
                 .iter()
@@ -260,6 +263,7 @@ pub fn validate_links(
     before: &Pages,
     after: &Pages,
     edits: &[Edit],
+    settings: &model::Settings,
 ) -> Result<()> {
     let old = destinations(before);
     let new = destinations(after);
@@ -279,24 +283,31 @@ pub fn validate_links(
             &format!("page {}", page.slug),
         )?;
     }
-    let fields = |pages: &Pages| {
+    let fields = |pages: &Pages, settings: &model::Settings| {
         let mut by_widget = BTreeMap::new();
         for widget in pages.values().flat_map(|page| page.rows.iter().flatten()) {
             if let WidgetBody::Records { fields } | WidgetBody::Calendar { fields } = &widget.body {
-                by_widget.insert(
-                    widget.id.clone(),
+                let fields = if widget.calendar_sources.is_empty() {
                     fields
-                        .iter()
-                        .filter(|field| field.kind == FieldType::Link)
-                        .map(|field| field.name.clone())
-                        .collect::<Vec<_>>(),
-                );
+                } else {
+                    &settings.calendar_fields
+                };
+                for source in widget.record_sources() {
+                    by_widget.insert(
+                        source.clone(),
+                        fields
+                            .iter()
+                            .filter(|field| field.kind == FieldType::Link)
+                            .map(|field| field.name.clone())
+                            .collect::<Vec<_>>(),
+                    );
+                }
             }
         }
         by_widget
     };
-    let old_fields = fields(before);
-    let new_fields = fields(after);
+    let old_fields = fields(before, &crate::workflow::settings(conn)?);
+    let new_fields = fields(after, settings);
     for kind in ["record", "ordinance_item"] {
         let extract = |value: &Value,
                        schema: &BTreeMap<String, Vec<String>>,

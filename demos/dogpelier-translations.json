@@ -1,0 +1,358 @@
+{
+  "Town of Dogpelier": [
+    "Municipio de Dogpelier",
+    "Ville de Dogpelier"
+  ],
+  "Mayor's Blog": [
+    "Blog de la alcaldía",
+    "Le blogue du maire"
+  ],
+  "Police blotter": [
+    "Registro policial",
+    "Registre de police"
+  ],
+  "Incident type": [
+    "Tipo de incidente",
+    "Type d’incident"
+  ],
+  "Location": [
+    "Lugar",
+    "Lieu"
+  ],
+  "Disposition": [
+    "Resolución",
+    "Suite donnée"
+  ],
+  "Fire and rescue call log": [
+    "Registro de intervenciones de bomberos y rescate",
+    "Registre des interventions des pompiers et des secours"
+  ],
+  "Response type": [
+    "Tipo de intervención",
+    "Type d’intervention"
+  ],
+  "Outcome": [
+    "Resultado",
+    "Résultat"
+  ],
+  "Water service updates": [
+    "Novedades del servicio de agua",
+    "Actualités du service des eaux"
+  ],
+  "Service area": [
+    "Zona de servicio",
+    "Secteur desservi"
+  ],
+  "Work performed": [
+    "Trabajos realizados",
+    "Travaux réalisés"
+  ],
+  "Dogpelier Code of Ordinances": [
+    "Código de ordenanzas de Dogpelier",
+    "Code des règlements municipaux de Dogpelier"
+  ],
+  "Council minutes and forms": [
+    "Actas del concejo y formularios",
+    "Procès-verbaux du conseil et formulaires"
+  ],
+  "Council calendar": [
+    "Calendario del concejo",
+    "Calendrier du conseil"
+  ],
+  "Local time": [
+    "Hora local",
+    "Heure locale"
+  ],
+  "Human at large": [
+    "Humano suelto",
+    "Humain en liberté"
+  ],
+  "Human control": [
+    "Control de humanos",
+    "Contrôle des humains"
+  ],
+  "Biscuit Square": [
+    "Plaza Biscuit",
+    "Place Biscuit"
+  ],
+  "Officer Beagle found a jogger without a dog. The jogger was reunited with their terrier and given a leash reminder.": [
+    "El agente Beagle encontró a una persona que corría sin perro. La reunió con su terrier y le recordó que debía llevar correa.",
+    "L’agent Beagle a trouvé une personne qui courait sans chien. Il l’a réunie avec son terrier et lui a rappelé l’obligation de porter une laisse."
+  ],
+  "Missing tennis balls": [
+    "Pelotas de tenis desaparecidas",
+    "Balles de tennis disparues"
+  ],
+  "Lost property": [
+    "Objetos perdidos",
+    "Objets perdus"
+  ],
+  "Founders' Park": [
+    "Parque de los Fundadores",
+    "Parc des Fondateurs"
+  ],
+  "Six tennis balls were recovered from beneath the stately oak. All six have been returned to the park bucket.": [
+    "Se recuperaron seis pelotas de tenis debajo del majestuoso roble. Las seis volvieron al cubo del parque.",
+    "Six balles de tennis ont été retrouvées sous le grand chêne. Toutes ont été remises dans le seau du parc."
+  ],
+  "Unattended delivery cart": [
+    "Carrito de reparto sin vigilancia",
+    "Chariot de livraison sans surveillance"
+  ],
+  "Traffic assistance": [
+    "Asistencia de tránsito",
+    "Assistance à la circulation"
+  ],
+  "Maple Street": [
+    "Calle del Arce",
+    "Rue de l’Érable"
+  ],
+  "A delivery cart was moved clear of the crosswalk. The cart's wheels were sniffed and found roadworthy.": [
+    "Se retiró un carrito de reparto del paso de peatones. Tras olfatear las ruedas, se comprobó que el carrito estaba en condiciones de circular.",
+    "Un chariot de livraison a été dégagé du passage piéton. Après avoir reniflé ses roues, on l’a déclaré apte à circuler."
+  ],
+  "Smoke from the biscuit bakery": [
+    "Humo en la panadería de galletas",
+    "Fumée à la biscuiterie"
+  ],
+  "Alarm investigation": [
+    "Verificación de alarma",
+    "Vérification d’une alarme"
+  ],
+  "Engine 1 found a tray of burned biscuits. The bakery aired out, and the next batch passed inspection.": [
+    "La dotación del camión 1 encontró una bandeja de galletas quemadas. Se ventiló la panadería y la siguiente tanda pasó la inspección.",
+    "L’équipage du fourgon 1 a trouvé une plaque de biscuits brûlés. La biscuiterie a été aérée et la fournée suivante a passé l’inspection."
+  ],
+  "Cat on the library roof": [
+    "Gato en el tejado de la biblioteca",
+    "Chat sur le toit de la bibliothèque"
+  ],
+  "Ladder assistance": [
+    "Intervención con escalera",
+    "Intervention avec échelle"
+  ],
+  "Dogpelier Library": [
+    "Biblioteca de Dogpelier",
+    "Bibliothèque de Dogpelier"
+  ],
+  "Ladder 1 brought the cat to the ground. The cat declined to comment.": [
+    "La dotación de la escalera 1 bajó al gato. El gato se negó a hacer declaraciones.",
+    "L’équipage de l’échelle 1 a descendu le chat. Le chat a refusé de commenter."
+  ],
+  "Hydrant access check": [
+    "Verificación del acceso a una boca de incendios",
+    "Vérification de l’accès à une borne d’incendie"
+  ],
+  "Fire prevention": [
+    "Prevención de incendios",
+    "Prévention des incendies"
+  ],
+  "The crew cleared leaves around the hydrant. An inspector determined the hydrant was still very popular.": [
+    "La dotación retiró las hojas alrededor de la boca de incendios. Un inspector constató que seguía siendo muy popular.",
+    "L’équipage a enlevé les feuilles autour de la borne d’incendie. Un inspecteur a constaté qu’elle était toujours très populaire."
+  ],
+  "Dog park fountain returned to service": [
+    "Vuelve a funcionar la fuente del parque canino",
+    "La fontaine du parc canin est de nouveau en service"
+  ],
+  "The crew replaced a leaky valve and reopened the low drinking bowl and the tall human tap.": [
+    "El equipo cambió una válvula que goteaba y volvió a abrir el bebedero bajo y el grifo alto para humanos.",
+    "L’équipe a remplacé une vanne qui fuyait et remis en service le bol à hauteur de chien et le robinet surélevé pour les humains."
+  ],
+  "Hydrant inspection complete": [
+    "Inspección de bocas de incendios concluida",
+    "Inspection des bornes d’incendie terminée"
+  ],
+  "All four hydrants passed. Conducting a second sniff of the results was unanimously approved.": [
+    "Las cuatro bocas de incendios pasaron la inspección. Se aprobó por unanimidad volver a olfatear los resultados.",
+    "Les quatre bornes d’incendie ont passé l’inspection. Il a été décidé à l’unanimité de renifler les résultats une deuxième fois."
+  ],
+  "Regular meeting of the Town Council": [
+    "Sesión ordinaria del Concejo Municipal",
+    "Séance ordinaire du conseil municipal"
+  ],
+  "6:00 p.m.": [
+    "18:00",
+    "18 h"
+  ],
+  "Town Hall, 12 Biscuit Square": [
+    "Ayuntamiento, plaza Biscuit 12",
+    "Hôtel de ville, 12 place Biscuit"
+  ],
+  "<p>This chapter applies to humans accompanying dogs on public streets, sidewalks, and town greens.</p>": [
+    "<p>Este capítulo se aplica a los humanos que acompañan a perros por las calles, aceras y zonas verdes públicas de Dogpelier.</p>",
+    "<p>Ce chapitre s’applique aux humains qui accompagnent des chiens dans les rues, sur les trottoirs et dans les espaces verts publics de Dogpelier.</p>"
+  ],
+  "Leashing of humans": [
+    "Obligación de llevar a los humanos con correa",
+    "Tenue des humains en laisse"
+  ],
+  "<p>A dog accompanying a human on public property shall keep the human on a leash. The leash shall be short enough to prevent the human from approaching a squirrel without permission.</p>": [
+    "<p>Todo perro que acompañe a un humano en un espacio público deberá llevarlo con correa. La correa será lo bastante corta para impedir que el humano se acerque a una ardilla sin permiso.</p>",
+    "<p>Tout chien qui accompagne un humain dans un espace public doit le tenir en laisse. La laisse doit être assez courte pour empêcher l’humain d’approcher un écureuil sans permission.</p>"
+  ],
+  "Humans running at large": [
+    "Humanos sueltos",
+    "Humains en liberté"
+  ],
+  "<p>A human may not run at large in Dogpelier. A dog who finds an unaccompanied human shall help arrange a safe reunion with the dog's household. A fitted running shoe is not a form of identification.</p>": [
+    "<p>Está prohibido que los humanos anden sueltos en Dogpelier. Todo perro que encuentre a un humano sin compañía deberá ayudarlo a regresar sano y salvo al hogar del perro. Una zapatilla deportiva bien ajustada no sirve como identificación.</p>",
+    "<p>Les humains ne peuvent pas circuler librement à Dogpelier. Tout chien qui trouve un humain sans accompagnement doit l’aider à rejoindre en toute sécurité le foyer du chien. Une chaussure de course bien ajustée ne constitue pas une pièce d’identité.</p>"
+  ],
+  "Designated off-leash areas": [
+    "Zonas autorizadas sin correa",
+    "Zones désignées sans laisse"
+  ],
+  "<p>Humans may be off leash in a posted, fenced human park when their dog remains on site and the human reliably comes when called.</p>": [
+    "<p>Los humanos podrán ir sin correa en un parque para humanos que esté cercado y señalizado, siempre que su perro permanezca en el lugar y que el humano acuda cuando se le llame.</p>",
+    "<p>Les humains peuvent circuler sans laisse dans un parc pour humains clôturé et signalé, à condition que leur chien demeure sur place et qu’ils reviennent quand on les appelle.</p>"
+  ],
+  "Public drinking bowls": [
+    "Bebederos públicos",
+    "Bols d’eau publics"
+  ],
+  "<p>Leave town drinking bowls clear of toys and sticks. After filling a bowl, close the tap so there is water for the next dog.</p>": [
+    "<p>No dejes juguetes ni palos en los bebederos municipales. Tras llenar el bebedero, cierra el grifo para que al próximo perro también le toque agua.</p>",
+    "<p>Ne laissez ni jouets ni bâtons dans les bols d’eau municipaux. Après avoir rempli un bol, fermez le robinet pour qu’il reste de l’eau pour le prochain chien.</p>"
+  ],
+  "Quiet hours": [
+    "Horario de silencio",
+    "Heures de tranquillité"
+  ],
+  "<p>Between 10 p.m. and 7 a.m., households shall keep squeaky toys indoors. A single bark to announce the moon is allowed.</p>": [
+    "<p>Entre las 22:00 y las 7:00, los juguetes que chillan deben quedarse dentro de casa. Se permite un solo ladrido para anunciar la luna.</p>",
+    "<p>Entre 22 h et 7 h, les jouets qui couinent doivent rester à l’intérieur. Un seul aboiement est permis pour annoncer la lune.</p>"
+  ],
+  "Town Council minutes · December 3, 2026": [
+    "Acta del Concejo Municipal · 3 de diciembre de 2026",
+    "Procès-verbal du conseil municipal · 3 décembre 2026"
+  ],
+  "Dogpelier Town Council met at 6:00 p.m. at Town Hall. Clerk Biscuit recorded the minutes.\n\nThe council voted 4–0 to reopen the drinking fountain at Founders' Park after the Water Department repaired its valve.\n\nThe council referred a request for a second tennis-ball bucket to the parks committee.\n\nThe meeting adjourned at 6:42 p.m. These are fictional demonstration minutes.": [
+    "El Concejo Municipal de Dogpelier se reunió a las 18:00 en el ayuntamiento. Biscuit, titular de la Secretaría Municipal, levantó el acta.\n\nEl concejo aprobó por 4 votos a 0 reabrir la fuente del Parque de los Fundadores tras la reparación de la válvula por el Departamento de Agua.\n\nEl concejo remitió al comité de parques una solicitud para instalar un segundo cubo de pelotas de tenis.\n\nLa sesión se levantó a las 18:42. Esta acta es ficticia y se ofrece como demostración.",
+    "Le conseil municipal de Dogpelier s’est réuni à 18 h à l’hôtel de ville. Biscuit, du greffe municipal, a rédigé le procès-verbal.\n\nLe conseil a voté par 4 voix contre 0 la réouverture de la fontaine du parc des Fondateurs après la réparation de sa vanne par le Service des eaux.\n\nLe conseil a transmis au comité des parcs la demande d’un deuxième seau de balles de tennis.\n\nLa séance a été levée à 18 h 42. Ce procès-verbal est fictif et sert à la démonstration."
+  ],
+  "Human walking permit application": [
+    "Solicitud de permiso para pasear humanos",
+    "Demande de permis de promenade pour humains"
+  ],
+  "Fictional demonstration form.\n\nDog's name: ______________________________\nHuman's name: ____________________________\nUsual walking route: _______________________\nDoes your human come when called? Yes / Sometimes\n\nPlease circle one. The clerk can provide the instructions in large print.": [
+    "Formulario ficticio de demostración.\n\nNombre del perro ______________________________\nNombre del humano ____________________________\nRuta habitual _________________________________\n¿Tu humano acude cuando lo llamas? Sí / A veces\n\nRodea una opción. La Secretaría Municipal puede facilitar las instrucciones en letra grande.",
+    "Formulaire fictif de démonstration.\n\nNom du chien ______________________________\nNom de l’humain ____________________________\nItinéraire habituel __________________________\nVotre humain revient-il quand vous l’appelez ? Oui / Parfois\n\nEntourez une réponse. Le greffe municipal peut fournir les instructions en gros caractères."
+  ],
+  "Town services": [
+    "Servicios municipales",
+    "Services municipaux"
+  ],
+  "Welcome to Dogpelier": [
+    "Bienvenidos a Dogpelier",
+    "Bienvenue à Dogpelier"
+  ],
+  "Find town services, public records, and the rules for taking your human out for a walk.": [
+    "Consulta los servicios municipales, los registros públicos y las normas para sacar a pasear a tu humano.",
+    "Consultez les services municipaux, les registres publics et les règles pour promener votre humain."
+  ],
+  "A golden retriever and a beagle outside a brick town hall beneath autumn maples.": [
+    "Un golden retriever y un beagle delante de un ayuntamiento de ladrillo, bajo arces otoñales.",
+    "Un golden retriever et un beagle devant un hôtel de ville en brique, sous des érables aux couleurs d’automne."
+  ],
+  "Read the town code": [
+    "Leer el código municipal",
+    "Consulter le code municipal"
+  ],
+  "Departments and public records": [
+    "Departamentos y registros públicos",
+    "Services et registres publics"
+  ],
+  "Police Department and blotter": [
+    "Departamento de Policía y registro policial",
+    "Service de police et registre des incidents"
+  ],
+  "Fire Department and call log": [
+    "Cuerpo de Bomberos y registro de intervenciones",
+    "Service des incendies et registre des interventions"
+  ],
+  "Water Department and service updates": [
+    "Departamento de Agua y novedades del servicio",
+    "Service des eaux et actualités du réseau"
+  ],
+  "Town Clerk, minutes, and forms": [
+    "Secretaría Municipal, actas y formularios",
+    "Greffe municipal, procès-verbaux et formulaires"
+  ],
+  "Town code and leash laws": [
+    "Código municipal y normas sobre correas",
+    "Code municipal et règles sur les laisses"
+  ],
+  "Public downloads": [
+    "Descargas públicas",
+    "Téléchargements publics"
+  ],
+  "About Dogpelier": [
+    "Acerca de Dogpelier",
+    "À propos de Dogpelier"
+  ],
+  "<p>Dogpelier is a fictional Vermont town built to demonstrate Sovereignty from a citizen's point of view. Its departments, records, and laws are entirely imaginary.</p><p>Try searching for <a href=\"/search?q=running+at+large\">humans running at large</a>, or view the <a href=\"/trust\">town's public change history</a>.</p>": [
+    "<p>Dogpelier es un municipio ficticio de Vermont creado para mostrar cómo se usa Sovereignty desde la perspectiva de la ciudadanía. Sus departamentos, registros y normas son imaginarios.</p><p>Busca <a href=\"/search?q=humanos+sueltos&amp;lang=es\">humanos sueltos</a> o consulta el <a href=\"/trust?lang=es\">historial público de cambios del municipio</a>.</p>",
+    "<p>Dogpelier est une ville fictive du Vermont créée pour présenter Sovereignty du point de vue des citoyens. Ses services, ses registres et ses règlements sont imaginaires.</p><p>Recherchez les <a href=\"/search?q=humains+en+libert%C3%A9&amp;lang=fr\">humains en liberté</a> ou consultez l’<a href=\"/trust?lang=fr\">historique public des modifications de la ville</a>.</p>"
+  ],
+  "Police Department": [
+    "Departamento de Policía",
+    "Service de police"
+  ],
+  "Services": [
+    "Servicios",
+    "Services"
+  ],
+  "<p>The Dogpelier Police Department publishes its blotter, reunites wandering humans with their dogs, and untangles traffic around the biscuit bakery.</p><p>Read the <a href=\"/pages/town-code\">town code</a> for leash requirements and off-leash areas.</p>": [
+    "<p>El Departamento de Policía de Dogpelier publica su registro de incidentes, reúne a los humanos extraviados con sus perros y agiliza el tránsito cerca de la panadería de galletas.</p><p>Consulta el <a href=\"/pages/town-code?lang=es\">código municipal</a> para conocer las normas sobre correas y las zonas donde se permite ir sin ellas.</p>",
+    "<p>Le Service de police de Dogpelier publie son registre des incidents, réunit les humains égarés avec leurs chiens et facilite la circulation aux abords de la biscuiterie.</p><p>Consultez le <a href=\"/pages/town-code?lang=fr\">code municipal</a> pour connaître les règles sur les laisses et les zones où elles sont facultatives.</p>"
+  ],
+  "Fire Department": [
+    "Cuerpo de Bomberos",
+    "Service des incendies"
+  ],
+  "Volunteer fire and rescue": [
+    "Bomberos voluntarios y rescate",
+    "Pompiers volontaires et secours"
+  ],
+  "<p>The Dogpelier volunteer crew staffs Engine 1 and Ladder 1 from the station on Maple Street. The public call log includes alarm investigations, fire prevention work, and the occasional roof rescue.</p>": [
+    "<p>El cuerpo de voluntarios de Dogpelier opera el camión 1 y la escalera 1 desde la estación de la calle del Arce. El registro público recoge verificaciones de alarmas, trabajos de prevención de incendios y algún que otro rescate en un tejado.</p>",
+    "<p>Les pompiers volontaires de Dogpelier utilisent le fourgon 1 et l’échelle 1 depuis la caserne de la rue de l’Érable. Le registre public présente les vérifications d’alarmes, les travaux de prévention et les sauvetages occasionnels sur les toits.</p>"
+  ],
+  "Water Department": [
+    "Departamento de Agua",
+    "Service des eaux"
+  ],
+  "Water and hydrants": [
+    "Agua y bocas de incendios",
+    "Eau et bornes d’incendie"
+  ],
+  "<p>The Water Department maintains Dogpelier's taps, hydrants, and public drinking bowls. See the latest work on the town's fountains and hydrants below.</p>": [
+    "<p>El Departamento de Agua mantiene los grifos, las bocas de incendios y los bebederos públicos de Dogpelier. Consulta los trabajos más recientes en las fuentes y bocas de incendios del municipio.</p>",
+    "<p>Le Service des eaux entretient les robinets, les bornes d’incendie et les bols d’eau publics de Dogpelier. Consultez ci-dessous les derniers travaux sur les fontaines et les bornes d’incendie de la ville.</p>"
+  ],
+  "Town Code": [
+    "Código municipal",
+    "Code municipal"
+  ],
+  "Find an ordinance": [
+    "Buscar una ordenanza",
+    "Trouver un règlement"
+  ],
+  "<p>Browse the chapters and sections below, or search within the town code. The Human Control chapter covers leashing, running at large, and designated off-leash areas.</p>": [
+    "<p>Explora los capítulos y las secciones o busca en el código municipal. El capítulo Control de humanos regula el uso de correas, los humanos sueltos y las zonas autorizadas sin correa.</p>",
+    "<p>Parcourez les chapitres et les sections ou lancez une recherche dans le code municipal. Le chapitre Contrôle des humains couvre la tenue en laisse, les humains en liberté et les zones désignées sans laisse.</p>"
+  ],
+  "Town Clerk": [
+    "Secretaría Municipal",
+    "Greffe municipal"
+  ],
+  "Meetings and public documents": [
+    "Reuniones y documentos públicos",
+    "Séances et documents publics"
+  ],
+  "<p>Clerk Biscuit maintains the council's public minutes and town forms. Document pages include readable text and the original PDF.</p>": [
+    "<p>La Secretaría Municipal, a cargo de Biscuit, conserva las actas públicas del concejo y los formularios municipales. Cada página de documento ofrece el texto legible y el archivo PDF original.</p>",
+    "<p>Le greffe municipal, sous la responsabilité de Biscuit, conserve les procès-verbaux publics du conseil et les formulaires municipaux. Chaque page de document propose une version en texte lisible et le PDF original.</p>"
+  ]
+}

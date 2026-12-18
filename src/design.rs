@@ -15,6 +15,10 @@ const CONTENT_BACKGROUND: &str = "var(--content-background,#fff)";
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct DesignLanguage {
     pub palette: Vec<ColorPair>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sovereignty: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub theme_colors: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fonts: BTreeMap<String, SiteFont>,
 }
@@ -191,6 +195,7 @@ impl DesignLanguage {
             self.fonts.keys().all(|kind| matches!(
                 kind.as_str(),
                 "site"
+                    | "layout"
                     | "content"
                     | "banner"
                     | "blog"
@@ -210,6 +215,38 @@ impl DesignLanguage {
             )),
             "Unknown design language component"
         );
+        for (key, value) in &mut self.theme_colors {
+            ensure!(
+                matches!(
+                    key.as_str(),
+                    "navy"
+                        | "night"
+                        | "paper"
+                        | "ink"
+                        | "red"
+                        | "pine"
+                        | "rule"
+                        | "gold"
+                        | "parchment"
+                ),
+                "Unknown theme color"
+            );
+            *value = normalized(value).context("Invalid theme color")?;
+        }
+        let color = |key: &str, default: &str| {
+            self.theme_colors
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| default.to_owned())
+        };
+        for (key, default) in [
+            ("navy", "#182f49"),
+            ("night", "#102338"),
+            ("red", "#983b35"),
+            ("ink", "#202926"),
+        ] {
+            verify_pair(&color(key, default), &color("paper", "#f8f5ec"))?;
+        }
         for font in self.fonts.values_mut() {
             font.validate()?;
         }

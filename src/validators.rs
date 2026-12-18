@@ -238,7 +238,7 @@ pub(crate) fn widgets<'a>(
     mut widgets: impl Iterator<Item = &'a crate::model::Widget>,
 ) -> Response {
     if widgets.any(|w| match &w.body {
-        WidgetBody::Weather { .. } => true,
+        WidgetBody::Traffic { .. } | WidgetBody::Weather { .. } => true,
         WidgetBody::Notice { starts, ends, .. } => !starts.is_empty() || !ends.is_empty(),
         WidgetBody::Calendar { .. } => w.calendar_month_view,
         _ => false,
@@ -275,11 +275,12 @@ fn key(app: &App, request: &Request) -> Option<(Key, bool)> {
             | "/blogs/{id}/feed.atom"
             | "/calendar.ics"
             | "/calendar/{file}"
+            | "/exports/traffic.csv"
             | "/exports/site.json"
             | "/exports/site.xml"
             | "/exports/{widget}/{format}",
         ) => true,
-        Some("/{file}") if path.starts_with("/sitemap-") && path.ends_with(".xml") => true,
+        None if path.starts_with("/sitemap-") && path.ends_with(".xml") => true,
         Some(
             "/"
             | "/pages/{slug}"
@@ -297,6 +298,8 @@ fn key(app: &App, request: &Request) -> Option<(Key, bool)> {
             | "/exports/schema.json"
             | "/trust/{sequence}/document/{id}/original"
             | "/trust/protocol"
+            | "/trust/protocol.html"
+            | "/trust/traffic.html"
             | "/trust/witness.tar"
             | "/changes.atom"
             | "/publications.atom"
@@ -307,6 +310,7 @@ fn key(app: &App, request: &Request) -> Option<(Key, bool)> {
             | "/emergency/alerts/{sequence}/cap.xml",
         ) => false,
         Some(route) if route.starts_with("/assets/") => false,
+        None if path.ends_with(".html") => false,
         _ => return None,
     };
     // No search terms, tokens or arbitrary query data in the index.
@@ -423,7 +427,7 @@ mod tests {
             "/exports/site.json",
             "/sitemap.xml",
             "/llms.txt",
-            "/assets/site.css",
+            "/assets/fonts/NotoSans.woff",
         ] {
             let get = router
                 .clone()
@@ -476,7 +480,7 @@ mod tests {
         let widget = model::id();
         let publish = |writer: &Store, title: &str, live: bool| {
             let rows = if live {
-                json!([[{"id":widget,"type":"notice","title":{"en":"Alert"},"text":{"en":"Town meeting"},"starts":"2020-01-01"}]])
+                json!([[{"id":widget,"type":"traffic","title":{"en":"Traffic"}}]])
             } else {
                 json!([])
             };
@@ -598,7 +602,7 @@ mod tests {
             send(Request::get("/").header(header::IF_NONE_MATCH, &updated[header::ETAG])).await?;
         assert_eq!(status, StatusCode::OK);
         assert!(std::str::from_utf8(&body)?.contains("Third edition"));
-        publish(&store, "Scheduled notice", true)?;
+        publish(&store, "Live counters", true)?;
         let (status, h, _) =
             send(Request::get("/").header(header::IF_NONE_MATCH, &current[header::ETAG])).await?;
         assert_eq!(status, StatusCode::OK);

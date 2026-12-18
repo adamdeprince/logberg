@@ -197,11 +197,14 @@ fn events(
     start: NaiveDate,
 ) -> Result<BTreeMap<NaiveDate, String>> {
     let mut statement = conn.prepare(
-        "SELECT id,value FROM objects WHERE kind='record' AND json_extract(value,'$.widget')=?1
+        "SELECT id,value FROM objects WHERE kind='record' AND json_extract(value,'$.widget') IN (SELECT value FROM json_each(?1))
          AND json_extract(value,'$.date') GLOB ?2
          ORDER BY json_extract(value,'$.date'),json_extract(value,'$.occurred_time'),id",
     )?;
-    let mut rows = statement.query([&widget.id, &format!("{}-*", start.format("%Y-%m"))])?;
+    let mut rows = statement.query([
+        &serde_json::to_string(widget.record_sources())?,
+        &format!("{}-*", start.format("%Y-%m")),
+    ])?;
     let filter = filter.to_lowercase();
     let mut events = BTreeMap::<NaiveDate, String>::new();
     while let Some(row) = rows.next()? {
@@ -221,6 +224,11 @@ fn events(
             esc(time),
             label(site, &record.title, lang)
         )?;
+        if widget.calendar_sources.len() > 1
+            && let Some(name) = site.settings.calendars.get(&record.widget)
+        {
+            write!(items, "<small>{}</small>", label(site, name, lang))?;
+        }
         if record.cancelled {
             write!(items, " · {}", tr(lang, "Cancelled"))?;
         }
@@ -230,7 +238,7 @@ fn events(
 }
 
 // Gregorian month numbers and Sunday-based weekday numbers index these labels.
-fn names(lang: &str) -> ([&'static str; 12], [&'static str; 7]) {
+pub(crate) fn names(lang: &str) -> ([&'static str; 12], [&'static str; 7]) {
     match lang.split('-').next() {
         Some("es") => (
             [

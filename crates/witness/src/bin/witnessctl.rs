@@ -35,7 +35,7 @@ fn main() -> std::process::ExitCode {
 
 fn run() -> Result<bool> {
     let mut args = std::env::args().skip(1);
-    let usage = "Usage: witnessctl <view|status|warnings|verify|event|editorial|evidence|compare|verify-document|recover|export|import> LOG [arguments]";
+    let usage = "Usage: witnessctl <view|status|warnings|verify|event|traffic|editorial|evidence|compare|verify-document|recover|export|import> LOG [arguments]";
     let command = args.next().context(usage)?;
     let path = args.next().context(usage)?;
     if command == "import" {
@@ -103,6 +103,20 @@ fn run() -> Result<bool> {
             let seq = args.next().context("Supply the event sequence")?.parse()?;
             print(&event_view(&log, seq)?)?;
         }
+        "traffic" => {
+            let mut output = BufWriter::new(stdout().lock());
+            use muni_audit_protocol::traffic::Host;
+            let scope = match args.next().as_deref() {
+                None | Some("unscoped") => Host::Unscoped,
+                Some("primary") => Host::Primary,
+                Some(id) => Host::Virtual(
+                    id.parse()
+                        .context("Use primary, unscoped or a virtual host UUID")?,
+                ),
+            };
+            muni_witness::traffic_report_for(&log, &mut output, scope)?;
+            output.flush()?;
+        }
         "editorial" => {
             let seq = args
                 .next()
@@ -161,6 +175,16 @@ fn event_view(log: &Log, sequence: u64) -> Result<Value> {
 
 fn action_label(action: &Action) -> String {
     match action {
+        Action::DailyTraffic {
+            day,
+            part,
+            last,
+            data,
+        } => format!(
+            "Daily traffic, UTC day {day}, part {part}, {} bytes{}",
+            data.len(),
+            if *last { " (last part)" } else { "" }
+        ),
         Action::EditorialMode { epoch, enabled } => format!(
             "Full Editorial Provenance {} ({epoch})",
             if *enabled { "enabled" } else { "disabled" }
@@ -424,4 +448,16 @@ fn compare(
         "limitations":"Agreement authenticates observed chain history. It does not establish the completeness, legality or factual accuracy of published records."
     }))?;
     Ok(conflict)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn samples_distinct_positions_and_handles_full_u64_interval() -> Result<()> {
+        assert_eq!(samples(12, 13)?, (0..=12).collect());
+        assert_eq!(samples(u64::MAX, 128)?.len(), 128);
+        assert!(samples(3, 5).is_err());
+        Ok(())
+    }
 }

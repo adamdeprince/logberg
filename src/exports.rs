@@ -1,3 +1,4 @@
+mod markdown;
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, Seek, SeekFrom, Write},
@@ -31,6 +32,7 @@ use crate::{
 pub fn router() -> Router<App> {
     Router::new()
         .route("/exports", get(index))
+        .route("/exports/traffic.csv", get(crate::traffic::download))
         .route("/exports/schema.json", get(schema))
         .route("/exports/site.json", get(site_json))
         .route("/exports/site.xml", get(site_xml))
@@ -49,11 +51,18 @@ fn public_collection(widget: &Widget) -> bool {
 
 async fn index(app: App, Query(query): Query<Search>) -> Web<Html<String>> {
     let conn = app.store.read()?;
-    let site = Site::load(&conn)?;
+    let site = Site::for_store(&conn, &app.store)?;
     let lang = site.lang(query.lang.as_deref());
     let title = tr(lang, "Public downloads");
-    let mut items = String::new();
+    let mut items = format!(
+        r#"<li><a href="/exports/traffic.csv">{}</a></li>"#,
+        tr(lang, "Daily totals by resource (CSV)")
+    );
     for widget in site.widgets() {
+        // Layouts are included in the site exports, not individual datasets.
+        if matches!(widget.body, WidgetBody::Layout { .. }) {
+            continue;
+        }
         let name = model::localized(&widget.title, lang, &site.settings.default_language).0;
         items.push_str(&format!("<li><h2>{}</h2><p class=\"row\">", esc(name)));
         if matches!(widget.body, WidgetBody::Blog { .. }) {
@@ -63,12 +72,13 @@ async fn index(app: App, Query(query): Query<Search>) -> Web<Html<String>> {
         }
         for format in ["csv", "xml", "json", "pdf"] {
             items.push_str(&format!(
-                "<a href=\"{}\">{}</a>",
+                r#"<a href="{}">{}<span class="visually-hidden"> — {}</span></a>"#,
                 esc(&local_url(
                     &format!("/exports/{}/{format}", widget.id),
                     lang
                 )),
-                format.to_uppercase()
+                format.to_uppercase(),
+                esc(name)
             ));
         }
         if matches!(widget.body, WidgetBody::Calendar { .. }) {
@@ -96,6 +106,9 @@ async fn schema(app: App) -> Web<axum::Json<Value>> {
     let mut widget_schemas = BTreeMap::new();
     for widget in site.widgets() {
         let item = match &widget.body {
+            WidgetBody::Traffic { .. } => {
+                json!({"type":"object","required":["date","pages","documents","originals","witness"],"properties":{"date":{"type":"string","format":"date"},"pages":{"type":"integer"},"documents":{"type":"integer"},"originals":{"type":"integer"},"witness":{"type":["string","null"]}}})
+            }
             WidgetBody::Weather { .. } => {
                 widget_schemas.insert(&widget.id, json!({
                     "type":"object",
@@ -256,6 +269,7 @@ async fn whole(app: App, as_xml: bool) -> Web<Response> {
             &mut output,
             SiteExport::Public {
                 store: &app.store,
+                host: app.traffic.host,
                 as_xml,
             },
         )
@@ -310,7 +324,11 @@ pub(crate) async fn stream_bytes(
 }
 
 pub(crate) enum SiteExport<'a> {
-    Public { store: &'a Store, as_xml: bool },
+    Public {
+        store: &'a Store,
+        as_xml: bool,
+        host: crate::traffic::Host,
+    },
     Witness(&'a [u8; 8]),
 }
 
@@ -319,9 +337,13 @@ pub(crate) fn write_site(
     output: &mut impl Write,
     mode: SiteExport<'_>,
 ) -> Result<()> {
-    let (public, as_xml, snapshot) = match mode {
-        SiteExport::Public { store, as_xml } => (Some(store), as_xml, None),
-        SiteExport::Witness(sequence) => (None, false, Some(sequence)),
+    let (public, as_xml, snapshot, host) = match mode {
+        SiteExport::Public {
+            store,
+            as_xml,
+            host,
+        } => (Some(store), as_xml, None, host),
+        SiteExport::Witness(sequence) => (None, false, Some(sequence), Default::default()),
     };
     let site_settings = crate::workflow::settings(conn)?;
     let mut assets = BTreeMap::<String, Option<String>>::new();
@@ -420,13 +442,15 @@ pub(crate) fn write_site(
     let mut first_collection = true;
     let mut collections = BTreeSet::new();
     store::for_each(conn, "page", |_, value| {
-        let page: Page = model::decode(value, "page")?;
-        for widget in page
-            .rows
-            .iter()
-            .flatten()
-            .filter(|widget| public_collection(widget) && collections.insert(widget.id.clone()))
-        {
+        let mut page: Page = model::decode(value, "page")?;
+        for widget in page.rows.iter_mut().flatten() {
+            widget.resolve_calendar(&site_settings);
+        }
+        for widget in page.rows.iter().flatten().filter(|widget| {
+            (public_collection(widget)
+                || (snapshot.is_none() && matches!(widget.body, WidgetBody::Traffic { .. })))
+                && collections.insert(widget.id.clone())
+        }) {
             if as_xml {
                 write!(output, "<collection id=\"{}\">", widget.id)?;
             } else {
@@ -436,7 +460,7 @@ pub(crate) fn write_site(
                 write!(output, "\"{}\":[", widget.id)?;
             }
             let mut first = true;
-            rows(conn, widget, |mut value, document_revision| {
+            rows(conn, widget, host, |mut value, document_revision| {
                 if let Some(sequence) = snapshot {
                     let kind = match widget.body {
                         WidgetBody::Documents => "document",
@@ -594,6 +618,11 @@ async fn dataset(
                     columns.push("date".into());
                 }
                 match &widget.body {
+                    WidgetBody::Traffic { .. } => {
+                        columns = ["date", "pages", "documents", "originals", "witness"]
+                            .map(str::to_owned)
+                            .to_vec()
+                    }
                     WidgetBody::Records { fields } | WidgetBody::Calendar { fields } => {
                         columns.push("occurred_time".into());
                         for field in fields {
@@ -628,7 +657,7 @@ async fn dataset(
                     }
                 }
                 writer.write_record(&columns)?;
-                rows(&tx, widget, |value, _| {
+                rows(&tx, widget, app.traffic.host, |value, _| {
                     if !localized_document(&value) {
                         return Ok(());
                     }
@@ -661,7 +690,7 @@ async fn dataset(
             "json" => {
                 file.write_all(b"[")?;
                 let mut first = true;
-                rows(&tx, widget, |value, _| {
+                rows(&tx, widget, app.traffic.host, |value, _| {
                     if !first {
                         file.write_all(b",")?;
                     }
@@ -673,7 +702,7 @@ async fn dataset(
             }
             "xml" => {
                 file.write_all(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><collection>")?;
-                rows(&tx, widget, |value, _| {
+                rows(&tx, widget, app.traffic.host, |value, _| {
                     file.write_all(b"<item>")?;
                     xml(&mut file, &value)?;
                     file.write_all(b"</item>")?;
@@ -684,7 +713,7 @@ async fn dataset(
             "pdf" => {
                 let title = model::localized(&widget.title, lang, default).0;
                 let mut pdf = PdfReport::new(title, lang)?;
-                rows(&tx, widget, |value, _| {
+                rows(&tx, widget, app.traffic.host, |value, _| {
                     if !localized_document(&value) {
                         return Ok(());
                     }
@@ -696,6 +725,11 @@ async fn dataset(
                         .get("date")
                         .map(|value| cell(value, lang, default))
                         .unwrap_or_default();
+                    if matches!(widget.body, WidgetBody::Documents)
+                        && pdf.guide(&value, lang, default, &heading, &date, &app.public_origin)?
+                    {
+                        return Ok(());
+                    }
                     if let Some(section) = value.get("section").and_then(Value::as_str) {
                         let section_label = tr(lang, "Section");
                         let caption = if heading.is_empty() {
@@ -805,8 +839,12 @@ fn attachment(body: Body, mime: &'static str, filename: &str) -> Web<Response> {
 fn rows(
     conn: &Connection,
     widget: &Widget,
+    host: crate::traffic::Host,
     mut visitor: impl FnMut(Value, Option<i64>) -> Result<()>,
 ) -> Result<()> {
+    if matches!(widget.body, WidgetBody::Traffic { .. }) {
+        return crate::traffic::rows(conn, host, visitor);
+    }
     if !public_collection(widget) {
         return visitor(serde_json::to_value(widget)?, None);
     }
@@ -829,11 +867,16 @@ fn rows(
         ),
         _ => (
             "record",
-            "SELECT id,value FROM objects WHERE kind='record' AND json_extract(value,'$.widget')=?1 ORDER BY id",
+            "SELECT id,value FROM objects WHERE kind='record' AND json_extract(value,'$.widget') IN (SELECT value FROM json_each(?1)) ORDER BY id",
         ),
     };
     let mut stmt = conn.prepare(sql)?;
-    let mut rows = stmt.query([&widget.id])?;
+    let key = if kind == "record" {
+        serde_json::to_string(widget.record_sources())?
+    } else {
+        widget.id.clone()
+    };
+    let mut rows = stmt.query([key])?;
     while let Some(row) = rows.next()? {
         let id = row.get_ref(0)?.as_str()?;
         let value = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
@@ -978,6 +1021,29 @@ fn unicode(value: &str) -> Object {
     Object::String(bytes, lopdf::StringFormat::Hexadecimal)
 }
 
+pub(crate) fn text_pdf(
+    output: &mut (impl Write + Seek),
+    title: &str,
+    lang: &str,
+    body: &str,
+) -> Result<()> {
+    // Demo handouts embed a font in every file. Use the Latin subset only
+    // when it covers the entire document, including punctuation.
+    let subset = include_bytes!("../demos/NotoSans-Latin.ttf").as_slice();
+    let face = ttf_parser::Face::parse(subset, 0).context("Cannot open demo font")?;
+    let mut pdf = if title
+        .chars()
+        .chain(body.chars())
+        .all(|ch| ch == '\n' || face.glyph_index(ch).is_some())
+    {
+        PdfReport::with_font(title, lang, subset)?
+    } else {
+        PdfReport::new(title, lang)?
+    };
+    pdf.line(body)?;
+    pdf.finish(output)
+}
+
 struct PdfReport {
     pdf: Pdf,
     face: ttf_parser::Face<'static>,
@@ -996,13 +1062,16 @@ struct PdfReport {
 
 impl PdfReport {
     fn new(title: &str, lang: &str) -> Result<Self> {
-        let font_bytes = include_bytes!("../assets/NotoSans.ttf").as_slice();
+        Self::with_font(title, lang, include_bytes!("../assets/NotoSans.ttf"))
+    }
+
+    fn with_font(title: &str, lang: &str, font_bytes: &'static [u8]) -> Result<Self> {
         let face = ttf_parser::Face::parse(font_bytes, 0).context("Cannot open export font")?;
         let mut pdf = Pdf::with_version("1.7");
         let tree = pdf.new_object_id();
         let page_tree = pdf.new_object_id();
         let font = pdf.new_object_id();
-        let mut out = Self {
+        Ok(Self {
             pdf,
             face,
             font_bytes,
@@ -1016,13 +1085,18 @@ impl PdfReport {
             lines: Vec::new(),
             title: title.into(),
             lang: lang.into(),
-        };
-        out.line(title)?;
-        out.line("")?;
-        Ok(out)
+        })
     }
 
     fn line(&mut self, value: &str) -> Result<()> {
+        if self.pages.is_empty() && self.lines.is_empty() {
+            self.write_line(&self.title.clone())?;
+            self.write_line("")?;
+        }
+        self.write_line(value)
+    }
+
+    fn write_line(&mut self, value: &str) -> Result<()> {
         // Physical page width and font metrics determine wrapping, including unbroken strings.
         let mut line = String::new();
         let mut width = 0.;
@@ -1068,14 +1142,13 @@ impl PdfReport {
         }
         let page = self.pdf.new_object_id();
         let section = self.pdf.new_object_id();
-        let parent_index = i64::try_from(self.pages.len())?;
-        self.pages.push(page);
+        let first = self.pages.is_empty();
         self.sections.push(section.into());
         let mut parents = Vec::new();
         let mut content = Vec::new();
         for (index, line) in self.lines.drain(..).enumerate() {
             let tags = self.pdf.add_object(dictionary! {
-                "Type"=>"StructElem","S"=> if parent_index == 0 && index == 0 { "H1" } else { "P" },
+                "Type"=>"StructElem","S"=> if first && index == 0 { "H1" } else { "P" },
                 "P"=>section,"Pg"=>page,"K"=>i64::try_from(index)?,
             });
             parents.push(Object::Reference(tags));
@@ -1101,6 +1174,18 @@ impl PdfReport {
             )?;
         }
         self.pdf.objects.insert(section, dictionary! { "Type"=>"StructElem","S"=>"Sect","P"=>self.tree,"Pg"=>page,"K"=>parents.clone() }.into());
+        self.add_page(page, content, parents, Vec::new())
+    }
+
+    fn add_page(
+        &mut self,
+        page: lopdf::ObjectId,
+        content: Vec<u8>,
+        parents: Vec<Object>,
+        links: Vec<Object>,
+    ) -> Result<()> {
+        let parent_index = i64::try_from(self.parents.len() / 2)?;
+        self.pages.push(page);
         self.parents.push(parent_index.into());
         self.parents.push(Object::Array(parents));
         let stream = self.pdf.add_object(Stream::new(Dictionary::new(), content));
@@ -1108,10 +1193,16 @@ impl PdfReport {
             "Type"=>"Page", "Parent"=>self.page_tree, "Resources"=>dictionary!{ "Font"=>dictionary!{ "F1"=>self.font }},
             "MediaBox"=>vec![0.into(),0.into(),595.into(),842.into()], "Contents"=>stream,"StructParents"=>parent_index,"Tabs"=>"S"
         }.into());
+        if !links.is_empty() {
+            self.pdf.get_dictionary_mut(page)?.set("Annots", links);
+        }
         Ok(())
     }
 
     fn finish(mut self, output: &mut (impl Write + Seek)) -> Result<()> {
+        if self.pages.is_empty() && self.lines.is_empty() {
+            self.line("")?;
+        }
         self.flush_page()?;
         ensure!(!self.pages.is_empty(), "PDF export has no pages");
         let font_file = self.pdf.add_object(Stream::new(
