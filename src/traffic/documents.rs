@@ -438,7 +438,7 @@ mod tests {
     async fn range_combines_completed_days_resumed_counts_and_live_reads() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("traffic.sqlite3");
-        crate::sovereignty::create(&path, "admin", None, None)?;
+        crate::logberg::create(&path, "admin", None, None)?;
         let store = Store::open(path, "primary")?;
         let id = Uuid::parse_str(&crate::store::list(&store.read()?, "document")?[0].id)?;
         let doc = Resource {

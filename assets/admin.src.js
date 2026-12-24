@@ -324,7 +324,7 @@ function login() {
     document.querySelector("#main")?.focus();
   });
   root.replaceChildren(element("main", { id: "main", class: "login", tabindex: -1 },
-    panel(element("p", { class: "brand" }, "Sovereignty"), element("h1", {}, "Site administration"),
+    panel(element("p", { class: "brand" }, "Lögberg"), element("h1", {}, "Site administration"),
       element("form", { class: "stack", onsubmit: (event) => { event.preventDefault(); signIn(); } },
         field("Username", user), field("Password", password), row(submit), feedback))));
 }
@@ -2359,7 +2359,7 @@ function providerSignIn(provider) {
       element("li", {}, link(t("Sign in at") + " " + name, consoleUrl, newTab)),
       element("li", {}, t("Select your municipal project or workspace and create an API key.")),
       element("li", {}, t("Enter the API key and an approved model ID here, then save and test the connection."))),
-    provider === "codex" ? text(t("Use an OpenAI Platform API key for Sovereignty. Codex and ChatGPT Work sign-ins open separately.")) : null,
+    provider === "codex" ? text(t("Use an OpenAI Platform API key for Lögberg. Codex and ChatGPT Work sign-ins open separately.")) : null,
     link(t("Provider connection guide"), guide, newTab));
 }
 
@@ -2580,18 +2580,18 @@ function designLanguage(box) {
   const fonts = structuredClone(current.design_language?.fonts ?? {});
   const editable = permitted("design_language");
   const design={...current.design_language,palette,fonts};
-  const theme=choose([["municipal","Municipal"],["sovereignty","Sovereignty"]],design.sovereignty?"sovereignty":"municipal",{disabled:!editable});
+  const theme=choose([["municipal","Municipal"],["logberg","Lögberg"]],design.logberg?"logberg":"municipal",{disabled:!editable});
   const themeOptions=stack();
   const themeColors={navy:"#182f49",night:"#102338",paper:"#f8f5ec",ink:"#202926",red:"#983b35",pine:"#304f40",gold:"#a4864c",rule:"#c6c1b2",parchment:"#efeadd"};
   function paintTheme(){
-    replace(themeOptions,design.sovereignty?grid(Object.entries(themeColors).map(([key,color])=>{
+    replace(themeOptions,design.logberg?grid(Object.entries(themeColors).map(([key,color])=>{
       const picker=input({type:"color",disabled:!editable,value:design.theme_colors?.[key]||color,oninput:()=>{
         (design.theme_colors||={})[key]=picker.value;keepPalette();
       }});
       return field(key,picker);
     })):null);
   }
-  theme.onchange=()=>{design.sovereignty=theme.value==="sovereignty";paintTheme();keepPalette();};
+  theme.onchange=()=>{design.logberg=theme.value==="logberg";paintTheme();keepPalette();};
   paintTheme();
   const pairs = stack();
   const feedback = report();

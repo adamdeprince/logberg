@@ -559,12 +559,12 @@ pub fn router() -> axum::Router<crate::App> {
         "/assets/deploy/muni-certbot-hook.sh"=>("text/plain; charset=utf-8","../deploy/muni-certbot-hook.sh"),
         "/assets/layout.css"=>("text/css; charset=utf-8","../assets/layout.css"),
         "/assets/layout.js"=>("text/javascript; charset=utf-8","../assets/layout.js"),
-        "/assets/sovereignty.css"=>("text/css; charset=utf-8","../assets/sovereignty/styles.css"),
-        "/assets/fonts/OFL-SourceSerif4.md"=>("text/plain; charset=utf-8","../assets/sovereignty/fonts/OFL-SourceSerif4.md"),
-        "/assets/fonts/OFL-NotoSans.txt"=>("text/plain; charset=utf-8","../assets/sovereignty/fonts/OFL-NotoSans.txt"),
-        "/assets/fonts/SourceSerif4-Regular.woff2"=>("font/woff2","../assets/sovereignty/fonts/SourceSerif4-Regular.woff2"),
-        "/assets/fonts/SourceSerif4-Bold.woff2"=>("font/woff2","../assets/sovereignty/fonts/SourceSerif4-Bold.woff2"),
-        "/assets/fonts/SourceSerif4-It.woff2"=>("font/woff2","../assets/sovereignty/fonts/SourceSerif4-It.woff2"),
-        "/assets/fonts/NotoSans.woff"=>("font/woff","../assets/sovereignty/fonts/NotoSans.woff")
+        "/assets/logberg.css"=>("text/css; charset=utf-8","../assets/logberg/styles.css"),
+        "/assets/fonts/OFL-SourceSerif4.md"=>("text/plain; charset=utf-8","../assets/logberg/fonts/OFL-SourceSerif4.md"),
+        "/assets/fonts/OFL-NotoSans.txt"=>("text/plain; charset=utf-8","../assets/logberg/fonts/OFL-NotoSans.txt"),
+        "/assets/fonts/SourceSerif4-Regular.woff2"=>("font/woff2","../assets/logberg/fonts/SourceSerif4-Regular.woff2"),
+        "/assets/fonts/SourceSerif4-Bold.woff2"=>("font/woff2","../assets/logberg/fonts/SourceSerif4-Bold.woff2"),
+        "/assets/fonts/SourceSerif4-It.woff2"=>("font/woff2","../assets/logberg/fonts/SourceSerif4-It.woff2"),
+        "/assets/fonts/NotoSans.woff"=>("font/woff","../assets/logberg/fonts/NotoSans.woff")
     )
 }

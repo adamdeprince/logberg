@@ -41,11 +41,11 @@
 @media print { [data-columns]{display:block} .layout-scroll{overflow:visible} details::details-content {content-visibility:visible;display:block} }
 .layout-font { display:contents }
 .layout-disc {list-style:disc}
-[data-sovereignty] [data-site-font="system_sans"] {font-family:var(--sans)}
-[data-sovereignty] [data-site-font="system_serif"] {font-family:var(--serif)}
-[data-sovereignty] [data-site-font="system_mono"] {font-family:ui-monospace,monospace}
-[data-sovereignty] [data-site-font="google"] {font-family:var(--google-font),var(--sans)}
-body:not([data-sovereignty]) {
+[data-logberg] [data-site-font="system_sans"] {font-family:var(--sans)}
+[data-logberg] [data-site-font="system_serif"] {font-family:var(--serif)}
+[data-logberg] [data-site-font="system_mono"] {font-family:ui-monospace,monospace}
+[data-logberg] [data-site-font="google"] {font-family:var(--google-font),var(--sans)}
+body:not([data-logberg]) {
   & .wrap {width:min(94%,76rem);margin-inline:auto}
   & .section, & .hero {padding-block:2rem}
   & .town, & .mark img {max-width:100%;height:auto}

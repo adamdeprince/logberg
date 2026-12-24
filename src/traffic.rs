@@ -353,7 +353,7 @@ mod tests {
     async fn keep_alive_groups_ranges_on_real_connections() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("site.sqlite3");
-        crate::sovereignty::create(&path, "admin", None, None)?;
+        crate::logberg::create(&path, "admin", None, None)?;
         let store = crate::store::Store::open(path, "primary")?;
         let doc = crate::store::list(&store.read()?, "document")?.remove(0);
         let app = crate::tests::app(store)?;
@@ -392,7 +392,7 @@ mod tests {
     async fn pdf_reads_and_public_pages_survive_shutdown() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("site.sqlite3");
-        crate::sovereignty::create(&path, "admin", None, None)?;
+        crate::logberg::create(&path, "admin", None, None)?;
         let store = crate::store::Store::open(path.clone(), "primary")?;
         let doc = crate::store::list(&store.read()?, "document")?.remove(0);
         let opens = store.read_opens.clone();

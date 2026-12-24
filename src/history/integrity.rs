@@ -142,14 +142,14 @@ pub(super) fn summary(conn: &Connection, site: &Site, lang: &str, expanded: bool
         <p>{}</p><p>{}</p>
         <details id="verify"{open}><summary>{}</summary><p>{}</p>
         <p><a href="/trust/witness.tar">{}</a></p>
-        <pre><code>tar -xf sovereignty-witness.tar
-cd sovereignty-witness
+        <pre><code>tar -xf logberg-witness.tar
+cd logberg-witness
 cargo build --release -p muni-witness
 target/release/witnessd wss://HOST/audit/stream witness.sqlite3 MUNICIPALITY_UUID CHAIN_UUID KEY_FINGERPRINT --once
 target/release/witnessctl verify witness.sqlite3
 target/release/witnessctl event witness.sqlite3 SEQUENCE</code></pre>
         <p>{}</p></details>
-        <div class="history-actions"><a href="{}">{}</a><a href="https://github.com/adamdeprince/sovereignty">{}</a></div></section>"#,
+        <div class="history-actions"><a href="{}">{}</a><a href="https://github.com/adamdeprince/logberg">{}</a></div></section>"#,
         t("Publication integrity"),
         t(
             "Publication times come from the publisher. A signature alone cannot establish when a witness saw a publication."

@@ -236,7 +236,7 @@ async fn schema(app: App) -> Web<axum::Json<Value>> {
     settings["properties"]["favicon"] = favicon.clone();
     Ok(axum::Json(json!({
         "$schema":"https://json-schema.org/draft/2020-12/schema",
-        "title": "Sovereignty public site export",
+        "title": "Lögberg public site export",
         "type":"object",
         "properties":{
             "settings":settings,

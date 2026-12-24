@@ -30,8 +30,11 @@ pub(super) async fn manual(app: App, uri: Uri, Query(query): Query<Search>) -> W
                 |page| crate::layout::path(&site, page, lang),
             ),
         );
-        links.insert("../README.md#replication-and-promotion".into(),
-            "https://github.com/adamdeprince/sovereignty/blob/main/README.md#replication-and-promotion".into());
+        links.insert(
+            "../README.md#replication-and-promotion".into(),
+            "https://github.com/adamdeprince/logberg/blob/main/README.md#replication-and-promotion"
+                .into(),
+        );
         links.insert(
             "public-audit-v1.md#daily-traffic".into(),
             "/trust/protocol.html".into(),
@@ -161,8 +164,8 @@ mod tests {
     #[test]
     fn https_guide_uses_editor_markup() {
         let source = include_str!("../../docs/https-deployment.md");
-        let html = markdown(source, &crate::sovereignty::https_transcript_links(), "en").unwrap();
-        assert!(html.starts_with("<h2>Sovereignty HTTPS deployment</h2>"));
+        let html = markdown(source, &crate::logberg::https_transcript_links(), "en").unwrap();
+        assert!(html.starts_with("<h2>Lögberg HTTPS deployment</h2>"));
         assert!(html.contains("<h3>Staff sign-in</h3>"));
         assert!(html.contains("<code>MUNI_HTTPS_CERT_DIR/&lt;hostname&gt;/</code>"));
         assert!(
@@ -183,7 +186,7 @@ mod tests {
         assert_eq!(protocol.matches("<table><tbody>").count(), 3);
         assert!(protocol.contains(r#"<th scope="col"><p>Type</p></th>"#));
         assert!(protocol.contains("<h3>Daily traffic</h3>"));
-        let links = crate::sovereignty::witness_transcript_links("example");
+        let links = crate::logberg::witness_transcript_links("example");
         let witness = markdown(
             include_str!("../../docs/admin-and-witness.md"),
             &links,

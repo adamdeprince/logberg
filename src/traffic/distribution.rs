@@ -333,7 +333,7 @@ mod tests {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("primary.sqlite3");
         let replica = tmp.path().join("spare.sqlite3");
-        crate::sovereignty::create(&path, "admin", None, None)?;
+        crate::logberg::create(&path, "admin", None, None)?;
         let mut primary = Store::open(path.clone(), "primary")?;
         let signer = audit::provider().generate(&tmp.path().join("key.pem"))?;
         let identity = primary.init_audit(&signer, Uuid::new_v4())?;

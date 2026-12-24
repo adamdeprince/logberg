@@ -32,7 +32,7 @@ pub fn router() -> Router<App> {
                         (header::CONTENT_TYPE, "application/x-tar"),
                         (
                             header::CONTENT_DISPOSITION,
-                            "attachment; filename=sovereignty-witness.tar",
+                            "attachment; filename=logberg-witness.tar",
                         ),
                     ],
                     include_bytes!(concat!(env!("OUT_DIR"), "/witness.tar")).as_slice(),

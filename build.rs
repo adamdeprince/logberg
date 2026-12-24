@@ -1,7 +1,7 @@
 fn main() {
     package(
         "witness.tar",
-        "sovereignty-witness",
+        "logberg-witness",
         Some(WORKSPACE),
         WITNESS_FILES,
     )

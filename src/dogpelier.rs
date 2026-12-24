@@ -428,7 +428,7 @@ fn publish_town(store: &Store, staff: &str) -> Result<()> {
                 link("Public downloads", "/exports"),
             ].into_iter().map(model::MenuItem::Link).collect(), grid: Some(model::MenuGrid { columns: 3, rows: 2 }),
                 width: None, separators: false, colors: None, button_colors: None })],
-            vec![content("About Dogpelier", "<p>Dogpelier is a fictional Vermont town built to demonstrate Sovereignty from a citizen's point of view. Its departments, records, and laws are entirely imaginary.</p><p>Try searching for <a href=\"/search?q=running+at+large\">humans running at large</a>, or view the <a href=\"/trust\">town's public change history</a>.</p>")],
+            vec![content("About Dogpelier", "<p>Dogpelier is a fictional Vermont town built to demonstrate Lögberg from a citizen's point of view. Its departments, records, and laws are entirely imaginary.</p><p>Try searching for <a href=\"/search?q=running+at+large\">humans running at large</a>, or view the <a href=\"/trust\">town's public change history</a>.</p>")],
         ])?,
         page(model::id(), "police", "Police Department", vec![
             vec![content("Services", "<p>The Dogpelier Police Department publishes its blotter, reunites wandering humans with their dogs, and untangles traffic around the biscuit bakery.</p><p>Read the <a href=\"/pages/town-code\">town code</a> for leash requirements and off-leash areas.</p>")],

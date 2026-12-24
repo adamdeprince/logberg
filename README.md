@@ -1,6 +1,6 @@
-# Sovereignty
+# Lögberg
 
-Sovereignty serves a municipal public site and a separate staff editor from one Rust binary. It stores site content, uploads, staff accounts, requests, and the replication journal in SQLite. The [municipal website survey](municipal-site-survey.md) documents the research behind the widget inventory.
+[Lögberg](https://logberg.goblinreactor.com/) is an open-source municipal CMS. One Rust executable serves the public website and a separate staff editor. It stores site content, uploads, staff accounts, requests, and the replication journal in SQLite.
 
 ## Run locally
 
@@ -12,17 +12,17 @@ npm run build
 cargo build --locked
 printf 'Create a bootstrap password of at least 12 characters\n'
 read -r -s MUNI_BOOTSTRAP_PASSWORD
-MUNI_BOOTSTRAP_PASSWORD="$MUNI_BOOTSTRAP_PASSWORD" target/debug/sovereignty
+MUNI_BOOTSTRAP_PASSWORD="$MUNI_BOOTSTRAP_PASSWORD" target/debug/logberg
 ```
 
-Open [the public site](http://127.0.0.1:3000/) and [the admin site](http://127.0.0.1:3001/). The initial account is `admin`. Set `MUNI_BOOTSTRAP_USER` to choose a different username before the first start. Later starts use the account in SQLite. The default database is `data/muni.sqlite3`. Use `sovereignty --db /path/to/town.sqlite3 serve` to choose a database file. The option also works with commands such as `status` and `backup` and overrides `MUNI_DB`.
+Open [the public site](http://127.0.0.1:3000/) and [the admin site](http://127.0.0.1:3001/). The initial account is `admin`. Set `MUNI_BOOTSTRAP_USER` to choose a different username before the first start. Later starts use the account in SQLite. The default database is `data/muni.sqlite3`. Use `logberg --db /path/to/town.sqlite3 serve` to choose a database file. The option also works with commands such as `status` and `backup` and overrides `MUNI_DB`.
 
 An operator with local database access can reset an existing staff account's password and revoke its sessions. Use the database of the active primary and replace `admin` with the account's username if needed.
 
 ```bash
 printf 'Choose a new password of at least 12 characters\n'
 read -r -s muni_new_password
-printf '%s\n' "$muni_new_password" | target/debug/sovereignty --db data/muni.sqlite3 reset-password admin
+printf '%s\n' "$muni_new_password" | target/debug/logberg --db data/muni.sqlite3 reset-password admin
 unset muni_new_password
 ```
 
@@ -40,7 +40,7 @@ Document collection PDFs use the public reader’s formatting for transcripts ma
 
 ## Public traffic reports
 
-Add **Traffic** in the page editor for today’s running totals, monthly reports, daily statistics and downloads. Run `sovereignty --db data/muni.sqlite3 traffic-report > traffic.csv` for the private hourly breakdown. The site backup includes traffic. The spare gets hourly checkpoints and signed sites publish one daily report to witnesses. [Traffic reporting and failover](docs/traffic.md)
+Add **Traffic** in the page editor for today’s running totals, monthly reports, daily statistics and downloads. Run `logberg --db data/muni.sqlite3 traffic-report > traffic.csv` for the private hourly breakdown. The site backup includes traffic. The spare gets hourly checkpoints and signed sites publish one daily report to witnesses. [Traffic reporting and failover](docs/traffic.md)
 
 The widget names the site and separates counts by published virtual host, including downloads and document reports. Admin requests, previews and public requests with valid staff sessions are excluded. A separate public hostname receives no staff cookie and counts anonymous visits normally.
 
@@ -73,14 +73,14 @@ The whole-site JSON and XML exports from any public hostname include every publi
 
 **Upgrade spares and witness tools before publishing the first virtual host.** On installations with public signing, each host publication or removal produces a separate event on the shared chain. A payload witness can recover all published mappings and content from any one public hostname. A chain-only witness retains the event history. See [witness setup and recovery](docs/admin-and-witness.md).
 
-## Self-host the Sovereignty website
+## Self-host the Lögberg website
 
-[The editable site and setup guide](demos/README.md#sovereignty-website) cover the landing page and nine feature pages in English, Spanish and Canadian French. After building, use `target/debug/sovereignty --db data/sovereignty.sqlite3 init-sovereignty` with a new file and a bootstrap password. The initializer publishes the site through the regular change set workflow.
+The [setup guide](demos/README.md#lögberg-website) shows how to run an editable copy of the Lögberg site in English, Spanish and Canadian French. After building, use `target/debug/logberg --db data/logberg.sqlite3 init-logberg` with a new file and a bootstrap password. The initializer publishes the site through the regular change set workflow.
 
 ## Dogpelier citizen demo
 
 ```sh
-target/debug/sovereignty --db demos/dogpelier-multilingual.sqlite3 serve
+target/debug/logberg --db demos/dogpelier-multilingual.sqlite3 serve
 ```
 
 The bundled database contains 36 pages for a fictional town of dogs, including 12 boards and committees, public services, and community programs. Meeting records, documents, and the town code are searchable in English, Spanish, and French. [Dogpelier setup and hosting](demos/README.md)
@@ -117,9 +117,9 @@ openssl x509 -in peer.pem -outform DER | openssl dgst -sha256 -r
 
 ### Replication and promotion
 
-Configure the active node with `sovereignty peer https://spare-host:7443` using its existing `MUNI_DB` setting. The active application detects the change and seeds a blank spare from a consistent SQLite snapshot. It sends subsequent ordered deltas and any new original files. Run `sovereignty status` on either node to check its role, schema version, term, and checkpoint.
+Configure the active node with `logberg peer https://spare-host:7443` using its existing `MUNI_DB` setting. The active application detects the change and seeds a blank spare from a consistent SQLite snapshot. It sends subsequent ordered deltas and any new original files. Run `logberg status` on either node to check its role, schema version, term, and checkpoint.
 
-If the primary fails, fence it so it can no longer serve writes. On the spare run `sovereignty promote --previous-primary-fenced` and direct public and admin traffic to it. Start the replacement with a blank database and `MUNI_ROLE=spare`, authorize its replication certificate, and configure the new peer on the promoted primary. Replication now flows from the promoted machine to the replacement.
+If the primary fails, fence it so it can no longer serve writes. On the spare run `logberg promote --previous-primary-fenced` and direct public and admin traffic to it. Start the replacement with a blank database and `MUNI_ROLE=spare`, authorize its replication certificate, and configure the new peer on the promoted primary. Replication now flows from the promoted machine to the replacement.
 
 Replication is asynchronous. A committed change can be missing from the spare if the primary fails before delivery. The journal records the order of changes and source timestamps so operators can identify how far the spare caught up.
 
@@ -131,7 +131,7 @@ Run `make release` to build an artifact after formatting and tests. Numbered SQL
 2. Read the primary checkpoint and verify that the spare has the expected schema version and has reached at least that checkpoint.
 3. Replace the primary binary and restart it. Each process uses its existing database and checkpoint.
 
-Changes to persisted data formats require a staged rollout. Keep the upgraded spare able to apply the previous release's deltas while the primary still uses that release. Preserve compatibility with logical object envelopes when changing physical tables. An incompatible migration causes startup to fail before listeners are opened. Use `sovereignty backup /path/to/new.sqlite3` for an operator-managed restore point.
+Changes to persisted data formats require a staged rollout. Keep the upgraded spare able to apply the previous release's deltas while the primary still uses that release. Preserve compatibility with logical object envelopes when changing physical tables. An incompatible migration causes startup to fail before listeners are opened. Use `logberg backup /path/to/new.sqlite3` for an operator-managed restore point.
 
 ## AI and Goblin Reactor
 
@@ -143,7 +143,7 @@ Set a key and a model for each provider staff can select. These live in the serv
 | Claude Messages API | `ANTHROPIC_API_KEY` and `MUNI_CLAUDE_MODEL`. Set `MUNI_CLAUDE_MAX_OUTPUT_TOKENS` to tune the provider request. |
 | Grok Responses API | `XAI_API_KEY` and `MUNI_GROK_MODEL` |
 
-Authorized staff can open **AI connections → My AI connections**, sign in at the provider's console, and enter the API key and model ID for their municipal project or workspace. Sovereignty uses that employee's connection when available. Owners can configure **Municipal AI connections** to provide a shared connection. **Test connection** sends a small test request. Sovereignty calls the provider APIs with API keys. Codex and ChatGPT Work laptop sign-in is handled in the official apps. [OpenAI API keys](https://developers.openai.com/api/docs/guides/api-keys) · [Codex and Work authentication](https://learn.chatgpt.com/docs/auth) · [Claude keys](https://platform.claude.com/docs/en/get-api-key) · [Grok API quickstart](https://docs.grok.com/developers/quickstart)
+Authorized staff can open **AI connections → My AI connections**, sign in at the provider's console, and enter the API key and model ID for their municipal project or workspace. Lögberg uses that employee's connection when available. Owners can configure **Municipal AI connections** to provide a shared connection. **Test connection** sends a small test request. Lögberg calls the provider APIs with API keys. Codex and ChatGPT Work laptop sign-in is handled in the official apps. [OpenAI API keys](https://developers.openai.com/api/docs/guides/api-keys) · [Codex and Work authentication](https://learn.chatgpt.com/docs/auth) · [Claude keys](https://platform.claude.com/docs/en/get-api-key) · [Grok API quickstart](https://docs.grok.com/developers/quickstart)
 
 Saved API keys are encrypted with AES-256-GCM. Set the same `MUNI_AI_KEY` on both nodes before saving credentials in a replicated deployment. It is a hexadecimal 32-byte key, generated with `openssl rand -hex 32`. A standalone installation creates a private `.ai-key` file next to its SQLite database. Keep that key separately with the configuration needed to restore a backup. Re-enter saved provider keys if you move from a generated local key to a new shared key.
 
@@ -155,7 +155,7 @@ The **Requests** screen has a rich-text editor and supports multiple file attach
 
 In **Documents**, open **Upload** or **Edit file and accessibility** and choose **Generate a transcript**. Staff can edit the result before saving it to a change set.
 
-- **PP-OCRv6 Medium** runs in a browser worker. It is free and starts quickly after the model loads. Run `make frontend ocr-browser-models` to build the browser files and download both pinned models, about 139 MB in total. Deploy the contents of `target/ui/ocr` with the binary. Set `MUNI_BROWSER_OCR_DIR` if using a different directory. Staff download the model from the Sovereignty server and their browser runs inference locally. [PaddleOCR browser support](https://www.paddleocr.ai/latest/en/version3.x/inference_deployment/cross_platform/browser.html)
+- **PP-OCRv6 Medium** runs in a browser worker. It is free and starts quickly after the model loads. Run `make frontend ocr-browser-models` to build the browser files and download both pinned models, about 139 MB in total. Deploy the contents of `target/ui/ocr` with the binary. Set `MUNI_BROWSER_OCR_DIR` if using a different directory. Staff download the model from the Lögberg server and their browser runs inference locally. [PaddleOCR browser support](https://www.paddleocr.ai/latest/en/version3.x/inference_deployment/cross_platform/browser.html)
 - **PaddleOCR-VL-1.8 (0.9B)** runs on the server without a per-request fee and handles complex layouts. Install Poppler's `pdfinfo` and `pdftoppm` and set up a Python environment with `paddleocr[doc-parser]>=3.8.0,<3.9.0` and a supported inference engine. Set `MUNI_PADDLE_OCR_PYTHON` to that environment's Python executable. Optionally set `MUNI_PADDLE_OCR_DEVICE` to a Paddle device such as `cpu` or `gpu:0`. The first job can include startup and model downloads. The editor shows how many pages are queued and an estimate once pages have completed. One worker processes jobs in order. In-progress jobs and their results live in the running server process. [PaddleOCR-VL installation](https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/PaddleOCR-VL.html)
 - **Integrated AI** uses the configured provider and can consume the municipal AI budget. Staff can use it for difficult pages and review its output in the same transcription field.
 
@@ -167,13 +167,13 @@ Set `MUNI_MAIL_FROM` to a sender address and `MUNI_PUBLIC_ORIGIN` to the public 
 
 | Delivery | Configuration |
 | --- | --- |
-| Direct delivery through a local mail transfer agent | Leave `MUNI_SMTP_URL` unset. Sovereignty hands email to `/usr/sbin/sendmail`, or the sendmail-compatible program at `MUNI_SENDMAIL`. Configure the local MTA for direct MX delivery or use its relay settings. |
+| Direct delivery through a local mail transfer agent | Leave `MUNI_SMTP_URL` unset. Lögberg hands email to `/usr/sbin/sendmail`, or the sendmail-compatible program at `MUNI_SENDMAIL`. Configure the local MTA for direct MX delivery or use its relay settings. |
 | Direct SMTP connection | Set `MUNI_SMTP_URL` to `smtp://mail.example.org:25` for a trusted unauthenticated SMTP server. |
 | Authenticated SMTP relay | Set `MUNI_SMTP_URL` to an address such as `smtp://relay.example.org:587` or `smtps://relay.example.org:465` and provide `MUNI_SMTP_USER` and `MUNI_SMTP_PASSWORD` through the server environment. |
 
 Network SMTP uses `curl`. The server requires TLS for remote SMTP and authenticated connections. It accepts plaintext unauthenticated SMTP on loopback for local testing.
 
-Install Mailpit locally, for example with `brew install mailpit` on macOS. Start Mailpit in one terminal and Sovereignty in another, then use an `example.test` address in the public registration and recovery forms. View the captured email at `http://127.0.0.1:8025/`. [Mailpit installation](https://mailpit.axllent.org/docs/install/)
+Install Mailpit locally, for example with `brew install mailpit` on macOS. Start Mailpit in one terminal and Lögberg in another, then use an `example.test` address in the public registration and recovery forms. View the captured email at `http://127.0.0.1:8025/`. [Mailpit installation](https://mailpit.axllent.org/docs/install/)
 
 ```sh
 mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025
@@ -181,7 +181,7 @@ mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025
 
 ```sh
 MUNI_MAIL_FROM=no-reply@example.test MUNI_SMTP_URL=smtp://127.0.0.1:1025 \
-  target/release/sovereignty --db demos/dogpelier-multilingual.sqlite3 serve
+  target/release/logberg --db demos/dogpelier-multilingual.sqlite3 serve
 ```
 
 ## Banner and citizen search
@@ -228,7 +228,7 @@ Visitors can switch between **List** and **Month**, move to adjacent months, or 
 
 Every Calendar widget offers a public iCalendar subscription URL. Copy **Calendar subscription (.ics)** and use **Other calendars → From URL** in Google Calendar on a computer. The app needs a publicly reachable URL. The feed suggests a minimum polling interval of three hours, and the calendar app controls when updates appear. [Google Calendar subscription help](https://support.google.com/calendar/answer/37100) · [iCalendar refresh interval](https://www.rfc-editor.org/rfc/rfc7986.html#section-5.7)
 
-Set **Calendar time zone** in Website Settings to an IANA zone such as `America/New_York`. Sovereignty uses the host’s time zone database to compute the correct offset for each date. If the setting is blank, the app interprets the event's wall-clock time in its own local zone. Dated records without a time appear as all-day events. Undated records stay on the website.
+Set **Calendar time zone** in Website Settings to an IANA zone such as `America/New_York`. Lögberg uses the host’s time zone database to compute the correct offset for each date. If the setting is blank, the app interprets the event's wall-clock time in its own local zone. Dated records without a time appear as all-day events. Undated records stay on the website.
 
 ## Municipal feeds and notifications
 
@@ -247,12 +247,12 @@ Set **Calendar time zone** in Website Settings to an IANA zone such as `America/
 
 Add `?lang=es` or another published language to a calendar or Atom URL. Each calendar record has a stable UID and a revision sequence. Edit the existing record to reschedule a meeting. Mark **This meeting is cancelled** and publish the change to send an explicit cancellation under the same UID.
 
-Set `MUNI_WEBSUB_HUB` to the public HTTPS URL of your WebSub hub. Sovereignty advertises the hub with each Atom topic and posts publication pings using `hub.mode=publish` and `hub.url`. The hub handles subscriber registration and delivery. Accepted topic versions are stored locally and failed pings retry. [W3C WebSub publishing](https://www.w3.org/TR/websub/#x6-publishing)
+Set `MUNI_WEBSUB_HUB` to the public HTTPS URL of your WebSub hub. Lögberg advertises the hub with each Atom topic and posts publication pings using `hub.mode=publish` and `hub.url`. The hub handles subscriber registration and delivery. Accepted topic versions are stored locally and failed pings retry. [W3C WebSub publishing](https://www.w3.org/TR/websub/#x6-publishing)
 
 To enable background emergency notifications, generate a VAPID key and configure the server with `MUNI_WEB_PUSH_KEY` pointing at the private file and `MUNI_WEB_PUSH_CONTACT` set to a municipal `mailto:` address or HTTPS URL.
 
 ```sh
-sovereignty web-push-keygen /var/lib/muni-keys/browser-push.pkcs8
+logberg web-push-keygen /var/lib/muni-keys/browser-push.pkcs8
 ```
 
 Serve the public site over HTTPS. Residents opt in at `/subscribe`. iPhone and iPad users add the site to their Home Screen and open it from there. Keep the VAPID key stable because subscriptions bind to it. Keep the private SQLite subscription table in your protected backups and restore it for failover when you need to retain opt-ins. This table is separate from the public publication stream. [Apple Web Push requirements](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
@@ -275,7 +275,7 @@ In the editor, **Text color** loads a palette pair into both color pickers. Staf
 
 The published home page lives at `/` and cannot be withdrawn. To retire it, publish a different page as home first, then withdraw the former home page in a later change set. Removing all widgets leaves the page blank. Active emergency alerts still appear.
 
-Use **Settings** to enter the site name in each publication language and enable the optional copyright notice. Public footers include a link to Sovereignty.
+Use **Settings** to enter the site name in each publication language and enable the optional copyright notice. Public footers include a link to Lögberg.
 
 Drag an image's corner to change its displayed width. Focus the corner and use the arrow keys, or activate it to enter a percentage. To make an image clickable, use the image's **Link image** button or select the image and choose **Link** in the toolbar. Give the link a label that describes its destination. Drag a table column divider or use **Column width** with the cursor in a cell. A sized image is relative to its container and follows the width of its table cell. Undo and redo work on the editor's changes. Image description and transcription remain separate. Use the description for what the image conveys and the transcription for words visible in it. Both can be provided. [WAI image guidance](https://www.w3.org/WAI/tutorials/images/complex/)
 

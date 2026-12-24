@@ -56,7 +56,7 @@ export function* walkBlocks(block) {
 export function layoutEditor(widget,page,lang,changed,ui) {
   const {element,stack,row,field,input,button,choose,localizedField,titleOf,chooseLink,assetDialog,placementId,replace}=ui;
   const inline=["text","link","bold","italic","superscript","citation","span","break","code","image"];
-  const items = ["paragraph","heading","subheading","title","section","group","columns","column","widget","disclosure",
+  const items = ["paragraph","heading","subheading","quote","title","section","group","columns","column","widget","disclosure",
     "feature_grid","feature","table","definition_list","term","definition","navigation","address","list","languages",...inline];
   const allowed = {
     table:["caption","table_head","table_body"],table_head:["row"],table_body:["row"],row:["heading_cell","cell"],

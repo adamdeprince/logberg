@@ -8,6 +8,7 @@
     "table":"table", "caption":"caption", "table_head":"thead", "table_body":"tbody", "row":"tr", "heading_cell":"th", "cell":"td",
     "heading":"h2", "title":"h1", "subheading":"h3", "paragraph":"p", "list":"ul", "item":"li",
     "link":"a", "image":"img", "break":"br", "span":"span", "bold":"strong", "italic":"em", "citation":"cite", "superscript":"sup", "code":"code",
+    "quote":"blockquote",
     "languages":"span", "text":"", "widget":""
   },
   "styles": [

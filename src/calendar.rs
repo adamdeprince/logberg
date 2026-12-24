@@ -149,7 +149,7 @@ async fn respond(app: App, selection: Selection, query: Search) -> Web<Response>
     let body = exports::stream_bytes(move |output| {
         line(output, "BEGIN:VCALENDAR")?;
         line(output, "VERSION:2.0")?;
-        line(output, "PRODID:-//Sovereignty//Municipal Calendar//EN")?;
+        line(output, "PRODID:-//Logberg//Municipal Calendar//EN")?;
         line(output, "CALSCALE:GREGORIAN")?;
         line(output, "REFRESH-INTERVAL;VALUE=DURATION:PT3H")?;
         text_line(output, "NAME", &title)?;

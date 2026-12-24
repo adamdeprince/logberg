@@ -3,8 +3,8 @@
 Gullinkambi is a fictional town run by chickens in the Green Mountains. The initializer creates 13 pages, two years of events centered on today and a year of searchable PDF minutes for three public bodies. To explore it with the [locally built server](../README.md#run-locally), run
 
 ```sh
-test -f demos/gullinkambi.sqlite3 || target/debug/sovereignty --db demos/gullinkambi.sqlite3 init-gullinkambi
-target/debug/sovereignty --db demos/gullinkambi.sqlite3 serve
+test -f demos/gullinkambi.sqlite3 || target/debug/logberg --db demos/gullinkambi.sqlite3 init-gullinkambi
+target/debug/logberg --db demos/gullinkambi.sqlite3 serve
 ```
 
 Open [the town green](http://127.0.0.1:3000/) or try these routes.
@@ -23,9 +23,9 @@ For an editable copy with dates centered on today in Vermont, run the following 
 
 ```sh
 read -r -s MUNI_BOOTSTRAP_PASSWORD
-MUNI_BOOTSTRAP_PASSWORD="$MUNI_BOOTSTRAP_PASSWORD" target/debug/sovereignty --db data/my-gullinkambi.sqlite3 init-gullinkambi
+MUNI_BOOTSTRAP_PASSWORD="$MUNI_BOOTSTRAP_PASSWORD" target/debug/logberg --db data/my-gullinkambi.sqlite3 init-gullinkambi
 unset MUNI_BOOTSTRAP_PASSWORD
-target/debug/sovereignty --db data/my-gullinkambi.sqlite3 serve
+target/debug/logberg --db data/my-gullinkambi.sqlite3 serve
 ```
 
 Open [the staff editor](http://127.0.0.1:3001/) and follow the [calendar guide](../README.md#calendar-views). Each schedule in `gullinkambi.json` supplies a weekday, a venue and rotating topics. The generator adds seasonal notes and annual events. The town hall illustration adapts the artwork in `html/images`. Demo PDFs use a [Noto Sans](../assets/OFL-NotoSans.txt) subset made with `pyftsubset assets/NotoSans.ttf --unicodes=U+0020-007E,U+00A0-00FF,U+2010-2027 --output-file=demos/NotoSans-Latin.ttf`.
@@ -53,9 +53,10 @@ certificate named `gullinkambi-vermont.goblinreactor.com` covering both
 hosts. The [renewal hook](../deploy/gullinkambi-certbot-hook.sh) verifies
 both names, updates `/etc/gullinkambi/tls` and reloads nginx.
 
-The marketing and demo services share `/usr/local/bin/sovereignty`. Restart
-both services after replacing the binary to update the bundled editor. Keep
-their live databases separate and preserve them across upgrades.
+The marketing and demo services use separate executables and databases.
+Check the deployed path with `systemctl show gullinkambi -p ExecStart`
+before upgrading or resetting a password. The password commands use the installed paths on
+`gobble`. New installations use the Lögberg executable names in the service templates.
 
 # Dogpelier citizen demo
 
@@ -65,11 +66,11 @@ The committee directory and meeting workflows draw on the official Montpelier, V
 
 ## Run locally
 
-Build Sovereignty using the instructions in the [project README](../README.md).
+Build Lögberg using the instructions in the [project README](../README.md).
 
 ```sh
-test -f demos/dogpelier-multilingual.sqlite3 || target/debug/sovereignty --db demos/dogpelier-multilingual.sqlite3 init-dogpelier
-target/debug/sovereignty --db demos/dogpelier-multilingual.sqlite3 serve
+test -f demos/dogpelier-multilingual.sqlite3 || target/debug/logberg --db demos/dogpelier-multilingual.sqlite3 init-dogpelier
+target/debug/logberg --db demos/dogpelier-multilingual.sqlite3 serve
 ```
 
 Open the local public site and choose English, Español, or Français. Site search and the document viewer's search use the selected language. [Local Dogpelier](http://127.0.0.1:3000/)
@@ -104,30 +105,30 @@ The staff editor opens on port 3001. To choose a password for the local `admin` 
 ## Create a fresh copy
 
 ```sh
-target/debug/sovereignty --db /path/to/new-dogpelier.sqlite3 init-dogpelier
+target/debug/logberg --db /path/to/new-dogpelier.sqlite3 init-dogpelier
 ```
 
-The initializer requires a new file. Set `MUNI_BOOTSTRAP_PASSWORD` in your shell before initialization if you want to edit that copy through the local admin site. Set `MUNI_BOOTSTRAP_USER` to choose a username other than `admin`. Use a key generated with `sovereignty audit-keygen` and set `MUNI_SIGNING_KEY` during initialization and serving if you want the demo to include signed documents and public witnessing.
+The initializer requires a new file. Set `MUNI_BOOTSTRAP_PASSWORD` in your shell before initialization if you want to edit that copy through the local admin site. Set `MUNI_BOOTSTRAP_USER` to choose a username other than `admin`. Use a key generated with `logberg audit-keygen` and set `MUNI_SIGNING_KEY` during initialization and serving if you want the demo to include signed documents and public witnessing.
 
 ## Shared-host deployment
 
 Use the dedicated [systemd unit](../deploy/dogpelier.service) and [nginx virtual host](../deploy/dogpelier-nginx.conf) for `dogpelier.goblinreactor.com`. Install the snapshot as `/var/lib/dogpelier/dogpelier.sqlite3`, owned by the `muni` service account. The public origin uses loopback port 3100 behind nginx. The admin listener uses loopback port 3101. Only the public site is exposed by the supplied nginx configuration. Install a certificate for the public hostname, point its DNS at the demo host, and validate the nginx configuration before reloading it.
 
-# Sovereignty website
+# Lögberg website
 
-The [Sovereignty website](https://sovereignty.goblinreactor.com/) can be initialized locally with the bundled content. The local review copy contains thirteen editable pages in three languages. The public site serves the original addresses, including `/`, `/index.html`, `/es.html`, `/fr.html` and the translated pages under `/features/`.
+The [Lögberg website](https://logberg.goblinreactor.com/) can be initialized locally with the bundled content. The local review copy contains thirteen editable pages in three languages. The public site serves the original addresses, including `/`, `/index.html`, `/es.html`, `/fr.html` and the translated pages under `/features/`.
 
 ## Preview the local marketing edits
 
 From the repository root, run the following commands after building the server. If a local marketing database exists, the backup command preserves its history in the preview. A fresh checkout uses the seed.
 
 ```sh
-preview="$(mktemp -d)/sovereignty.sqlite3"
+preview="$(mktemp -d)/logberg.sqlite3"
 if test -f demos/sovereignty.sqlite3; then
-  target/debug/sovereignty --db demos/sovereignty.sqlite3 backup "$preview"
+  target/debug/logberg --db demos/sovereignty.sqlite3 backup "$preview"
 else
-  target/debug/sovereignty --db "$preview" init-sovereignty
-fi && MUNI_ADMIN_BIND=127.0.0.1:0 target/debug/sovereignty --db "$preview" serve
+  target/debug/logberg --db "$preview" init-logberg
+fi && MUNI_ADMIN_BIND=127.0.0.1:0 target/debug/logberg --db "$preview" serve
 ```
 
 Open [English](http://127.0.0.1:3000/), [Español](http://127.0.0.1:3000/es.html) or [Français](http://127.0.0.1:3000/fr.html). Press Ctrl+C in the serving terminal to stop. Under the initial migration price, the scope link opens a dialog. Use Escape or Close to return to the link. The printable articles also work without JavaScript.
@@ -136,7 +137,7 @@ Open [English](http://127.0.0.1:3000/), [Español](http://127.0.0.1:3000/es.html
 * [Alcance de la implementación](http://127.0.0.1:3000/features/implementation-es.html)
 * [Portée de la mise en œuvre](http://127.0.0.1:3000/features/implementation-fr.html)
 
-**Local review only.** The scope article and rates link in the snapshot and fresh installation seed await approval. Keep them off production, including production installation data. The public marketing site currently has eleven pages. Never copy this snapshot over a deployed site. Its history differs from the live signing chain.
+The live marketing site and the local database have independent histories. Publish approved edits through the CMS on each database. Never replace the signed live database with the local snapshot.
 
 ## Run a working copy
 
@@ -144,18 +145,18 @@ Open [English](http://127.0.0.1:3000/), [Español](http://127.0.0.1:3000/es.html
 
 ```sh
 read -r -s MUNI_BOOTSTRAP_PASSWORD
-MUNI_BOOTSTRAP_PASSWORD="$MUNI_BOOTSTRAP_PASSWORD" target/debug/sovereignty --db data/sovereignty.sqlite3 init-sovereignty
+MUNI_BOOTSTRAP_PASSWORD="$MUNI_BOOTSTRAP_PASSWORD" target/debug/logberg --db data/logberg.sqlite3 init-logberg
 unset MUNI_BOOTSTRAP_PASSWORD
-target/debug/sovereignty --db data/sovereignty.sqlite3 serve
+target/debug/logberg --db data/logberg.sqlite3 serve
 ```
 
 Open [the public site](http://127.0.0.1:3000/) or [the staff editor](http://127.0.0.1:3001/).
 
 The homepage and Independent Audit page link to [Site traffic](http://127.0.0.1:3000/traffic.html). Select a date range, then a document title for its daily views and file reads. Today’s provisional counts update every 15 seconds. The archive shows completed UTC days. A separately labeled week in March 1997 uses fictional counts. Clear **Show a separate example week with fictional counts** in the widget editor to hide it. The bundled demo is unsigned. Use a configured signing identity to witness daily statistics.
 
-The running site reads its pages, images and documents from SQLite. Edit them through the staff editor. Fresh installations use the structured pages and artwork under `demos/sovereignty/` and the manuals under `docs/`. The binary bundles the theme and fonts from `assets/sovereignty/`. Subsequent builds leave published content intact. The old `html/` directory is archival reference only.
+The running site reads its pages, images and documents from SQLite. Edit them through the staff editor. Fresh installations use the structured pages and artwork under `demos/logberg/` and the manuals under `docs/`. The binary bundles the theme and fonts from `assets/logberg/`. Subsequent builds leave published content intact. The old `html/` directory is archival reference only.
 
-The Sovereignty theme self-hosts [Source Serif 4](../assets/sovereignty/fonts/OFL-SourceSerif4.md) and [Noto Sans](../assets/sovereignty/fonts/OFL-NotoSans.txt) under the SIL Open Font License 1.1. The [OFL FAQ, section 2](https://openfontlicense.org/ofl-faq/) explicitly allows serving webfonts from the site's own origin. The server includes the copyright and license notices at `/assets/fonts/OFL-SourceSerif4.md` and `/assets/fonts/OFL-NotoSans.txt`. Keep both with the fonts when copying the theme. The three Source Serif files are the original [Adobe 4.005R TrueType webfonts](https://github.com/adobe-fonts/source-serif/tree/4.005R/WOFF2/TTF). Adobe reserves the name “Source” for original versions unless it grants permission. The Noto Sans webfont is a subset.
+The Lögberg theme self-hosts [Source Serif 4](../assets/logberg/fonts/OFL-SourceSerif4.md) and [Noto Sans](../assets/logberg/fonts/OFL-NotoSans.txt) under the SIL Open Font License 1.1. The [OFL FAQ, section 2](https://openfontlicense.org/ofl-faq/) explicitly allows serving webfonts from the site's own origin. The server includes the copyright and license notices at `/assets/fonts/OFL-SourceSerif4.md` and `/assets/fonts/OFL-NotoSans.txt`. Keep both with the fonts when copying the theme. The three Source Serif files are the original [Adobe 4.005R TrueType webfonts](https://github.com/adobe-fonts/source-serif/tree/4.005R/WOFF2/TTF). Adobe reserves the name “Source” for original versions unless it grants permission. The Noto Sans webfont is a subset.
 
 The header and footer link to [Documentation](http://127.0.0.1:3000/documentation.html), [Documentación](http://127.0.0.1:3000/documentation-es.html) or [Documentation en français](http://127.0.0.1:3000/documentation-fr.html). The former audit article bookmark at `#documents` points readers to the new page. The footer also links to [independent witnesses](http://127.0.0.1:3000/features/independent-audit.html), [public change history](http://127.0.0.1:3000/trust) and [site downloads](http://127.0.0.1:3000/exports). The three English manuals are searchable CMS documents with PDF downloads. Replace them in **Documents** when publishing revisions. The bundled database has public change history. Signed checkpoints require [a signing identity](../docs/admin-and-witness.md).
 
@@ -166,10 +167,10 @@ All three manuals opt their English transcripts into Markdown rendering through 
 * In **Pages**, open **Page template and public addresses**. Choose a landing page, article or municipal template. Set the description and URL for each editing language. Custom paths use lowercase words and hyphens and end in `.html`.
 * Use **Add a widget** to create a layout from a preset. Expand individual blocks to edit text, links, images and nested sections. Under **Appearance and accessibility**, set a section anchor, style or column proportions. For example, `2 1` gives the first of two columns twice the width on wide screens. Put a **Widget** block inside a column to place an existing calendar or another widget from that page.
 * **Page region** places a layout in the header, main content or after the main content. **Place existing widget** reuses a definition across pages. The homepage and articles have distinct navigation. The articles share their header, and all pages share the contact section, landscape and footer. Review the affected pages in the change set before approval.
-* In **Design Language**, choose the Sovereignty theme to use the bundled typefaces, colors and print styles. The municipal theme remains the default for new sites.
+* In **Design Language**, choose the Lögberg theme to use the bundled typefaces, colors and print styles. The municipal theme remains the default for new sites.
 
 ## Verify and deploy
 
-Run `node scripts/check-sovereignty.mjs http://127.0.0.1:3000` against an unedited copy from the repository root. Set `CHROME` to the browser executable if needed. The check visits all 39 editions at four viewport widths, checks the shared footer and document links, and exercises print layouts and the highlights dialog. Set `SCREENSHOT_DIR` to an existing directory to save public screenshots and PDFs of the dialog and standalone article in each language. Set `TOWN_ORIGIN` to the public origin of a running Gullinkambi demo to exercise both example searches and their links with scripting disabled. The check also tests the implementation dialog at 320, 390 and 1440 pixels, including keyboard focus, scrolling, closing, reopening and direct links.
+Run `node scripts/check-logberg.mjs http://127.0.0.1:3000` against an unedited copy from the repository root. Set `CHROME` to the browser executable if needed. The check visits all 39 editions at four viewport widths, checks the shared footer and document links, and exercises print layouts and the highlights dialog. Set `SCREENSHOT_DIR` to an existing directory to save public screenshots and PDFs of the dialog and standalone article in each language. Set `TOWN_ORIGIN` to the public origin of a running Gullinkambi demo to exercise both example searches and their links with scripting disabled. The check also tests the implementation dialog at 320, 390 and 1440 pixels, including keyboard focus, scrolling, closing, reopening and direct links.
 
-For hosting, set `MUNI_PUBLIC_ORIGIN=https://sovereignty.goblinreactor.com` and configure the staff origin and listeners using the [deployment settings](../README.md#deployment-settings) and [HTTPS guide](../docs/https-deployment.md). Keep the working database and backups on persistent storage. Initializing a local copy makes no DNS or hosting changes.
+For hosting, set `MUNI_PUBLIC_ORIGIN=https://logberg.goblinreactor.com` and configure the staff origin and listeners using the [deployment settings](../README.md#deployment-settings) and [HTTPS guide](../docs/https-deployment.md). Keep the working database and backups on persistent storage. Initializing a local copy makes no DNS or hosting changes.

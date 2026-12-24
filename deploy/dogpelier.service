@@ -1,5 +1,5 @@
 [Unit]
-Description=Sovereignty Dogpelier citizen demo
+Description=Lögberg Dogpelier citizen demo
 After=network.target
 
 [Service]
@@ -13,7 +13,7 @@ Environment=MUNI_PUBLIC_BIND=127.0.0.1:3100
 Environment=MUNI_ADMIN_ORIGIN=http://127.0.0.1:3101
 Environment=MUNI_ADMIN_BIND=127.0.0.1:3101
 EnvironmentFile=-/etc/muni/dogpelier.env
-ExecStart=/usr/local/bin/sovereignty --db /var/lib/dogpelier/dogpelier.sqlite3 serve
+ExecStart=/usr/local/bin/logberg --db /var/lib/dogpelier/dogpelier.sqlite3 serve
 Restart=on-failure
 NoNewPrivileges=yes
 PrivateTmp=yes

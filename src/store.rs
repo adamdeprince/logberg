@@ -332,7 +332,7 @@ impl Store {
                     bail!("Set MUNI_SIGNING_KEY for the signed primary")
                 }
                 (None, Some(_)) if state.role == "primary" => {
-                    bail!("Initialize the public audit with sovereignty audit-init")
+                    bail!("Initialize the public audit with logberg audit-init")
                 }
                 _ => {}
             }

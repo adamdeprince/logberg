@@ -108,7 +108,7 @@ const spanish = {
   "Sign in at": "Iniciar sesión en",
   "Select your municipal project or workspace and create an API key.": "Selecciona el proyecto o espacio de trabajo municipal y crea una clave de API.",
   "Enter the API key and an approved model ID here, then save and test the connection.": "Introduce aquí la clave de API y un identificador de modelo aprobado. Guarda y prueba la conexión.",
-  "Use an OpenAI Platform API key for Sovereignty. Codex and ChatGPT Work sign-ins open separately.": "Usa una clave de API de OpenAI Platform para Sovereignty. El acceso a Codex y ChatGPT Work se realiza por separado.",
+  "Use an OpenAI Platform API key for Lögberg. Codex and ChatGPT Work sign-ins open separately.": "Usa una clave de API de OpenAI Platform para Lögberg. El acceso a Codex y ChatGPT Work se realiza por separado.",
   "Provider connection guide": "Guía de conexión del proveedor",
   "Attachments": "Archivos adjuntos",
   "These attachments will be publicly downloadable.": "Estos archivos adjuntos podrán descargarse públicamente.",

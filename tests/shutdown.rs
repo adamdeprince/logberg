@@ -11,7 +11,7 @@ use tokio::{
 };
 
 async fn initialize(path: &std::path::Path) -> Result<()> {
-    let mut init = Command::new(env!("CARGO_BIN_EXE_sovereignty"));
+    let mut init = Command::new(env!("CARGO_BIN_EXE_logberg"));
     for (key, _) in env::vars_os() {
         if key.to_string_lossy().starts_with("MUNI_") {
             init.env_remove(key);
@@ -20,7 +20,7 @@ async fn initialize(path: &std::path::Path) -> Result<()> {
     ensure!(
         init.arg("--db")
             .arg(path)
-            .arg("init-sovereignty")
+            .arg("init-logberg")
             .status()
             .await?
             .success()
@@ -45,7 +45,7 @@ async fn ctrl_c_stops_in_flight_indexing() -> Result<()> {
             ["Public meeting minutes. ".repeat(10_000)],
         )?;
     }
-    let mut server = Command::new(env!("CARGO_BIN_EXE_sovereignty"));
+    let mut server = Command::new(env!("CARGO_BIN_EXE_logberg"));
     for (key, _) in env::vars_os() {
         if key.to_string_lossy().starts_with("MUNI_") && key != "MUNI_SEARCH_MODEL" {
             server.env_remove(key);
@@ -121,7 +121,7 @@ async fn stalled_search_load_allows_serving_signals_and_traffic_recovery() -> Re
     );
     initialize(&path).await?;
     for (index, signal) in ["-INT", "-TERM"].iter().enumerate() {
-        let mut server = Command::new(env!("CARGO_BIN_EXE_sovereignty"));
+        let mut server = Command::new(env!("CARGO_BIN_EXE_logberg"));
         for (key, _) in env::vars_os() {
             if key.to_string_lossy().starts_with("MUNI_") && key != "MUNI_SEARCH_MODEL" {
                 server.env_remove(key);
@@ -192,7 +192,7 @@ async fn stalled_search_load_allows_serving_signals_and_traffic_recovery() -> Re
         ensure!(status.success(), "Failed to signal server");
         let exit = timeout(Duration::from_secs(10), child.wait()).await??;
         ensure!(exit.success(), "Server failed during shutdown");
-        let report = Command::new(env!("CARGO_BIN_EXE_sovereignty"))
+        let report = Command::new(env!("CARGO_BIN_EXE_logberg"))
             .arg("--db")
             .arg(&path)
             .arg("traffic-report")

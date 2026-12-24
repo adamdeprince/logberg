@@ -21,6 +21,7 @@ mod image_delivery;
 mod jpeg;
 mod jpeg_storage;
 mod layout;
+mod logberg;
 mod mail;
 mod model;
 mod ocr;
@@ -32,7 +33,6 @@ mod public;
 mod publication;
 mod replication;
 mod search;
-mod sovereignty;
 mod store;
 mod traffic;
 mod validators;
@@ -495,7 +495,7 @@ pub fn http_client() -> Result<reqwest::Client> {
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(reqwest::Client::builder()
-        .user_agent(concat!("Sovereignty/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Logberg/", env!("CARGO_PKG_VERSION")))
         .use_preconfigured_tls(tls)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(15))
@@ -503,7 +503,7 @@ pub fn http_client() -> Result<reqwest::Client> {
 }
 
 #[derive(Parser)]
-#[command(name = "sovereignty", version, about = "Sovereignty municipal CMS")]
+#[command(name = "logberg", version, about = "Lögberg municipal CMS")]
 struct Cli {
     /// SQLite database file. Overrides MUNI_DB (default data/muni.sqlite3).
     #[arg(long, global = true, value_name = "FILE")]
@@ -539,8 +539,8 @@ enum Command {
     InitDogpelier,
     /// Create a new Gullinkambi demonstration database at --db.
     InitGullinkambi,
-    /// Import the multilingual Sovereignty website into a new --db file.
-    InitSovereignty,
+    /// Import the multilingual Lögberg website into a new --db file.
+    InitLogberg,
     /// Generate a private Web Push VAPID key at a new path.
     WebPushKeygen { key: PathBuf },
 }
@@ -564,7 +564,7 @@ async fn main() -> Result<()> {
     }
     if matches!(
         command,
-        Command::InitDogpelier | Command::InitGullinkambi | Command::InitSovereignty
+        Command::InitDogpelier | Command::InitGullinkambi | Command::InitLogberg
     ) {
         let path = args
             .db
@@ -572,9 +572,9 @@ async fn main() -> Result<()> {
         let staff = env_value("MUNI_BOOTSTRAP_USER", "admin");
         let password = env::var("MUNI_BOOTSTRAP_PASSWORD").ok();
         let signer = audit::configured_signer()?;
-        let town = if matches!(command, Command::InitSovereignty) {
-            sovereignty::create(&path, &staff, password.as_deref(), signer)?;
-            "Sovereignty"
+        let town = if matches!(command, Command::InitLogberg) {
+            logberg::create(&path, &staff, password.as_deref(), signer)?;
+            "Lögberg"
         } else if matches!(command, Command::InitGullinkambi) {
             gullinkambi::create(&path, &staff, password.as_deref(), signer)?;
             "Gullinkambi"
@@ -644,7 +644,7 @@ async fn main() -> Result<()> {
         Command::TrafficReport
         | Command::AuditKeygen { .. }
         | Command::InitDogpelier
-        | Command::InitSovereignty
+        | Command::InitLogberg
         | Command::InitGullinkambi
         | Command::WebPushKeygen { .. } => {
             unreachable!()
@@ -711,7 +711,7 @@ async fn main() -> Result<()> {
     let result = tokio::select! {
         result = serve_sites(app) => result,
         signal = shutdown_signal() => {
-            tracing::info!("Shutting down Sovereignty");
+            tracing::info!("Shutting down Lögberg");
             signal.context("Listening for shutdown")
         }
     };

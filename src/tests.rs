@@ -509,7 +509,7 @@ async fn home_is_protected_and_public_pages_use_widgets_for_search_and_navigatio
     assert!(body.contains(r#"<p>Town hall directions <span style="color:#000000;background-color:#ffffff">Hours</span>"#));
     assert!(body.contains("aria-label=\"Get directions\"") && body.contains("style=\"width:40%\""));
     assert!(body.contains("© ") && body.contains("Town of Elm"));
-    assert!(body.contains(r#"href="https://sovereignty.goblinreactor.com/">Built to be free on the open-source Sovereignty platform."#));
+    assert!(body.contains(r#"href="https://logberg.goblinreactor.com/">Built to be free on the open-source Lögberg platform."#));
     assert!(body.contains("family=Lora&amp;display=swap") && !body.contains("family=Roboto"));
     assert!(body.contains(r#"<body class="themed-page" style="#));
     assert!(
@@ -4753,7 +4753,7 @@ async fn virtual_hosts_share_content_exports_and_signed_history() -> Result<()> 
         assert_eq!(result["mime"], mime);
         Ok(result["asset"].as_str().unwrap().into())
     };
-    let ico = include_bytes!("../assets/sovereignty/favicon.ico");
+    let ico = include_bytes!("../assets/logberg/favicon.ico");
     let mut png = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(32, 32).write_to(&mut png, image::ImageFormat::Png)?;
     let png = png.into_inner();
@@ -5416,11 +5416,23 @@ async fn gullinkambi_calendars_merge_each_event_once_and_preserve_minutes() -> R
     Ok(())
 }
 
+#[test]
+fn logberg_reads_the_previous_theme_setting() -> Result<()> {
+    let theme: crate::design::DesignLanguage =
+        serde_json::from_str(r#"{"palette":[],"sovereignty":true}"#)?;
+    assert!(theme.logberg);
+    assert_eq!(
+        serde_json::to_value(theme)?,
+        serde_json::json!({"palette": [], "logberg": true})
+    );
+    Ok(())
+}
+
 #[tokio::test]
-async fn sovereignty_public_addresses_and_shared_layout_publication() -> Result<()> {
+async fn logberg_public_addresses_and_shared_layout_publication() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("site.sqlite3");
-    crate::sovereignty::create(&path, "admin", None, None)?;
+    crate::logberg::create(&path, "admin", None, None)?;
     let store = Store::open(path, "primary")?;
     store.configure_public_files("https://example.test")?;
     let site = crate::public::Site::load(&store.read()?)?;
@@ -5444,9 +5456,9 @@ async fn sovereignty_public_addresses_and_shared_layout_publication() -> Result<
         .find(|w| matches!(w.body, model::WidgetBody::Documents))
         .unwrap();
     for (lang, heading) in [
-        ("en", "Traffic on Sovereignty"),
-        ("es", "Tráfico de Sovereignty"),
-        ("fr-CA", "Fréquentation de Sovereignty"),
+        ("en", "Traffic on Lögberg"),
+        ("es", "Tráfico de Lögberg"),
+        ("fr-CA", "Fréquentation de Lögberg"),
     ] {
         let report = site.pages.values().find(|p| p.slug == "traffic").unwrap();
         let page = get(&report.presentation.as_ref().unwrap().paths[lang]).await?;
@@ -5513,7 +5525,7 @@ async fn sovereignty_public_addresses_and_shared_layout_publication() -> Result<
                 "{path}"
             );
             if lang == "en" {
-                assert!(published.contains("This site is self-hosted with Sovereignty."));
+                assert!(published.contains("This site is self-hosted with Lögberg."));
             }
             assert!(
                 sitemap.contains(&format!("https://example.test{path}</loc>")),
@@ -5544,12 +5556,12 @@ async fn sovereignty_public_addresses_and_shared_layout_publication() -> Result<
         if doc.filename == "https-deployment.pdf" {
             assert_eq!(
                 doc.markdown_transcripts["en"],
-                crate::sovereignty::https_transcript_links()
+                crate::logberg::https_transcript_links()
             );
             for lang in ["en", "es", "fr-CA"] {
                 let page = get(&format!("{url}?lang={lang}")).await?;
                 assert!(page.contains(
-                    r#"<section lang="en" dir="auto"><h2>Sovereignty HTTPS deployment</h2>"#
+                    r#"<section lang="en" dir="auto"><h2>Lögberg HTTPS deployment</h2>"#
                 ));
                 assert!(page.contains("<h3>Direct customer deployments</h3>"));
                 assert!(page.contains("<code>/audit/stream</code>"));
@@ -5630,23 +5642,23 @@ async fn sovereignty_public_addresses_and_shared_layout_publication() -> Result<
             "en",
             "Public change history",
             "Changed regions",
-            "already using Sovereignty",
+            "already using Lögberg",
         ),
         (
             "es",
             "Historial público de cambios",
             "Secciones modificadas",
-            "Ya está usando Sovereignty",
+            "Ya está usando Lögberg",
         ),
         (
             "fr-CA",
             "Historique public",
             "Passages modifiés",
-            "Vous utilisez déjà Sovereignty",
+            "Vous utilisez déjà Lögberg",
         ),
     ] {
         let html = get(&format!("/trust?lang={lang}")).await?;
-        assert!(html.contains(history) && html.contains("sovereignty.css"));
+        assert!(html.contains(history) && html.contains("logberg.css"));
         assert!(html.contains(&format!(r#"href="/trust/protocol.html?lang={lang}""#)));
         let path = html
             .split("href=\"/trust/")
@@ -5660,6 +5672,8 @@ async fn sovereignty_public_addresses_and_shared_layout_publication() -> Result<
         let home = &site.pages[site.settings.home.as_ref().unwrap()];
         let html = get(&crate::layout::path(&site, home, lang)).await?;
         assert!(html.contains(demo) && html.contains("id=\"availability-title\""));
+        assert_eq!(html.matches("id=\"law-rock\"").count(), 1);
+        assert!(html.contains("https://github.com/adamdeprince/logberg"));
         assert!(html.contains("href=\"https://gullinkambi-vermont.goblinreactor.com/\""));
         let scope = site
             .pages
@@ -5950,7 +5964,7 @@ async fn public_integrity_reports_coverage_and_verification_failures() -> Result
 fn fresh_marketing_install_has_the_published_demonstration() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let db = dir.path().join("fresh.sqlite3");
-    crate::sovereignty::create(&db, "clerk", None, None)?;
+    crate::logberg::create(&db, "clerk", None, None)?;
     let fresh = Store::open_existing(db)?;
     let site = crate::public::Site::load(&fresh.read()?)?;
     let home = &site.pages[site.settings.home.as_ref().unwrap()];

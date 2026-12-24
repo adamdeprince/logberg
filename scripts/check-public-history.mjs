@@ -1,4 +1,4 @@
-// Run from check-sovereignty.mjs with a fresh public site or its published copy.
+// Run from check-logberg.mjs with a fresh public site or its published copy.
 // CDP evaluates test observations in the inspector while page scripts stay disabled.
 import { strict as assert } from "node:assert";
 import { writeFileSync } from "node:fs";
@@ -75,7 +75,7 @@ export async function checkHistory({origin,send,evaluate,pages}) {
       };
       await visit(root,width,lang);
       const links=await evaluate('[...document.querySelectorAll("#self-hosted a")].map(a=>a.getAttribute("href"))');
-      assert.deepEqual(links,["/trust?lang="+lang,"/exports?lang="+lang,reports[lang],"https://github.com/adamdeprince/sovereignty"]);
+      assert.deepEqual(links,["/trust?lang="+lang,"/exports?lang="+lang,reports[lang],"https://github.com/adamdeprince/logberg"]);
       await contrast("#self-hosted a,#self-hosted p,#traffic-link strong");
       await shot("homepage","#self-hosted",width===1280?200:110);
       await shot("commitment","#traffic-link",width===1280?300:90);

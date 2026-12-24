@@ -13,10 +13,10 @@ Environment=MUNI_PUBLIC_ORIGIN=https://gullinkambi-vermont.goblinreactor.com
 Environment=MUNI_PUBLIC_BIND=127.0.0.1:3300
 Environment=MUNI_ADMIN_ORIGIN=https://admin.gullinkambi-vermont.goblinreactor.com
 Environment=MUNI_ADMIN_BIND=127.0.0.1:3301
-Environment=MUNI_SEARCH_MODEL=/usr/local/share/sovereignty/bge-small-en-v1.5
-Environment=MUNI_BROWSER_OCR_DIR=/usr/local/share/sovereignty/ocr
+Environment=MUNI_SEARCH_MODEL=/usr/local/share/logberg/bge-small-en-v1.5
+Environment=MUNI_BROWSER_OCR_DIR=/usr/local/share/logberg/ocr
 EnvironmentFile=/etc/gullinkambi/service.env
-ExecStart=/usr/local/bin/sovereignty --db /var/lib/gullinkambi/gullinkambi.sqlite3 serve
+ExecStart=/usr/local/bin/logberg --db /var/lib/gullinkambi/gullinkambi.sqlite3 serve
 Restart=on-failure
 NoNewPrivileges=yes
 PrivateTmp=yes

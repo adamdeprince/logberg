@@ -108,7 +108,7 @@
                 },
                 {
                   "kind": "link",
-                  "target": "https://github.com/adamdeprince/sovereignty",
+                  "target": "https://github.com/adamdeprince/logberg",
                   "text": {
                     "en": "Source code",
                     "es": "Código fuente",
@@ -208,9 +208,9 @@
                   "kind": "link",
                   "target": "source:home",
                   "text": {
-                    "en": "Sovereignty",
-                    "es": "Sovereignty",
-                    "fr-CA": "Sovereignty"
+                    "en": "Lögberg",
+                    "es": "Lögberg",
+                    "fr-CA": "Lögberg"
                   }
                 },
                 {
@@ -245,7 +245,7 @@
                 },
                 {
                   "kind": "link",
-                  "target": "https://github.com/adamdeprince/sovereignty",
+                  "target": "https://github.com/adamdeprince/logberg",
                   "text": {
                     "en": "Source code",
                     "es": "Código fuente",
@@ -302,9 +302,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "Whether you're planning a website replacement, preparing a request for proposals, or simply wondering what it would take to move your existing website to Sovereignty, I'd be happy to hear from you.",
-                "es": "Si tiene previsto renovar el sitio web municipal, está preparando una solicitud de propuestas o simplemente quiere saber qué implicaría migrar su sitio actual a Sovereignty, me encantará saber de usted.",
-                "fr-CA": "Que vous envisagiez de remplacer votre site Web, que vous prépariez un appel d’offres ou que vous vous demandiez simplement ce qu’il faudrait pour migrer votre site actuel vers Sovereignty, je vous invite à m’écrire."
+                "en": "Whether you're planning a website replacement, preparing a request for proposals, or simply wondering what it would take to move your existing website to Lögberg, I'd be happy to hear from you.",
+                "es": "Si tiene previsto renovar el sitio web municipal, está preparando una solicitud de propuestas o simplemente quiere saber qué implicaría migrar su sitio actual a Lögberg, me encantará saber de usted.",
+                "fr-CA": "Que vous envisagiez de remplacer votre site Web, que vous prépariez un appel d’offres ou que vous vous demandiez simplement ce qu’il faudrait pour migrer votre site actuel vers Lögberg, je vous invite à m’écrire."
               }
             },
             {
@@ -318,9 +318,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "When you contact Goblin Reactor, you're speaking directly with the engineer who designed Sovereignty.",
-                "es": "Al contactar con Goblin Reactor, habla directamente con el ingeniero que diseñó Sovereignty.",
-                "fr-CA": "Quand vous communiquez avec Goblin Reactor, vous parlez directement à l’ingénieur qui a conçu Sovereignty."
+                "en": "When you contact Goblin Reactor, you're speaking directly with the engineer who designed Lögberg.",
+                "es": "Al contactar con Goblin Reactor, habla directamente con el ingeniero que diseñó Lögberg.",
+                "fr-CA": "Quand vous communiquez avec Goblin Reactor, vous parlez directement à l’ingénieur qui a conçu Lögberg."
               }
             }
           ]
@@ -514,9 +514,9 @@
                 {
                   "kind": "paragraph",
                   "text": {
-                    "en": "This site is self-hosted with Sovereignty.",
-                    "es": "Este sitio está autoalojado con Sovereignty.",
-                    "fr-CA": "Ce site est autohébergé avec Sovereignty."
+                    "en": "This site is self-hosted with Lögberg.",
+                    "es": "Este sitio está autoalojado con Lögberg.",
+                    "fr-CA": "Ce site est autohébergé avec Lögberg."
                   }
                 },
                 {
@@ -605,7 +605,7 @@
                 },
                 {
                   "kind": "link",
-                  "target": "https://github.com/adamdeprince/sovereignty",
+                  "target": "https://github.com/adamdeprince/logberg",
                   "text": {
                     "en": "Source code on GitHub",
                     "es": "Código fuente en GitHub",
@@ -697,9 +697,9 @@
     {
       "slug": "home",
       "title": {
-        "en": "Sovereignty | Municipal CMS by Goblin Reactor",
-        "es": "Sovereignty | CMS municipal de Goblin Reactor",
-        "fr-CA": "Sovereignty | Logiciel municipal de Goblin Reactor"
+        "en": "Lögberg | Municipal CMS by Goblin Reactor",
+        "es": "Lögberg | CMS municipal de Goblin Reactor",
+        "fr-CA": "Lögberg | Logiciel municipal de Goblin Reactor"
       },
       "presentation": {
         "paths": {
@@ -709,9 +709,9 @@
         },
         "template": "landing",
         "description": {
-          "en": "Sovereignty is Goblin Reactor’s open-source content management system for municipal governments. Explore the platform, services, and public rates.",
-          "es": "Sovereignty es el sistema de gestión de contenidos de código abierto de Goblin Reactor para gobiernos municipales. Conozca la plataforma, los servicios y sus tarifas.",
-          "fr-CA": "Sovereignty est le logiciel libre de gestion de contenu municipal de Goblin Reactor. Découvrez ses fonctions, nos services et nos tarifs."
+          "en": "Lögberg is Goblin Reactor’s open-source content management system for municipal governments. Explore the platform, services, and public rates.",
+          "es": "Lögberg es el sistema de gestión de contenidos de código abierto de Goblin Reactor para gobiernos municipales. Conozca la plataforma, los servicios y sus tarifas.",
+          "fr-CA": "Lögberg est le logiciel libre de gestion de contenu municipal de Goblin Reactor. Découvrez ses fonctions, nos services et nos tarifs."
         }
       },
       "blocks": [
@@ -758,9 +758,9 @@
                   "kind": "title",
                   "anchor": "title",
                   "text": {
-                    "en": "Sovereignty",
-                    "es": "Sovereignty",
-                    "fr-CA": "Sovereignty"
+                    "en": "Lögberg",
+                    "es": "Lögberg",
+                    "fr-CA": "Lögberg"
                   }
                 },
                 {
@@ -887,6 +887,28 @@
                   "width": 1536
                 }
               ]
+            },
+            {
+              "kind": "quote",
+              "anchor": "law-rock",
+              "children": [
+                {
+                  "kind": "paragraph",
+                  "text": {
+                    "en": "In 930, Iceland established a national assembly. At its center was Lögberg, the Law Rock, where laws were recited, decisions announced and matters of public importance discussed.",
+                    "es": "En el año 930, Islandia estableció una asamblea nacional. En su centro se alzaba Lögberg, la Roca de la Ley, donde se recitaban las leyes, se anunciaban las decisiones y se debatían asuntos de interés público.",
+                    "fr-CA": "En 930, l’Islande a créé une assemblée nationale. Au cœur de cette assemblée se trouvait le Lögberg, le rocher de la Loi, où on récitait les lois, annonçait les décisions et débattait des questions d’intérêt public."
+                  }
+                },
+                {
+                  "kind": "paragraph",
+                  "text": {
+                    "en": "A thousand years later, we've added a search bar.",
+                    "es": "Mil años después, añadimos una barra de búsqueda.",
+                    "fr-CA": "Mille ans plus tard, nous avons ajouté une barre de recherche."
+                  }
+                }
+              ]
             }
           ]
         },
@@ -905,7 +927,7 @@
               "children": [
                 {
                   "kind": "link",
-                  "target": "https://github.com/adamdeprince/sovereignty",
+                  "target": "https://github.com/adamdeprince/logberg",
                   "text": {
                     "en": "Open-source software",
                     "es": "Software de código abierto",
@@ -962,9 +984,9 @@
               "kind": "heading",
               "anchor": "self-hosted-title",
               "text": {
-                "en": "You're already using Sovereignty.",
-                "es": "Ya está usando Sovereignty.",
-                "fr-CA": "Vous utilisez déjà Sovereignty."
+                "en": "You're already using Lögberg.",
+                "es": "Ya está usando Lögberg.",
+                "fr-CA": "Vous utilisez déjà Lögberg."
               }
             },
             {
@@ -1022,7 +1044,7 @@
                 },
                 {
                   "kind": "link",
-                  "target": "https://github.com/adamdeprince/sovereignty",
+                  "target": "https://github.com/adamdeprince/logberg",
                   "style": [
                     "button",
                     "secondary"
@@ -1153,9 +1175,9 @@
                         {
                           "kind": "paragraph",
                           "text": {
-                            "en": "Sovereignty is designed to meet WCAG 2.2 Level AA. Residents can navigate and search the public site with a keyboard and without JavaScript. Staff can use the keyboard to edit links, upload files, and move items on a page.",
-                            "es": "Sovereignty se diseñó para cumplir con el nivel AA de las WCAG 2.2. Los residentes pueden navegar por el sitio público y buscar información con el teclado y sin JavaScript. El personal puede usar el teclado para editar enlaces, subir archivos y reorganizar los módulos de una página.",
-                            "fr-CA": "Sovereignty est conçu pour respecter les WCAG 2.2 de niveau AA. Les résidents peuvent parcourir le site public et y faire des recherches au clavier, sans JavaScript. Le personnel peut modifier des liens, téléverser des fichiers et déplacer des éléments à l’aide du clavier."
+                            "en": "Lögberg is designed to meet WCAG 2.2 Level AA. Residents can navigate and search the public site with a keyboard and without JavaScript. Staff can use the keyboard to edit links, upload files, and move items on a page.",
+                            "es": "Lögberg se diseñó para cumplir con el nivel AA de las WCAG 2.2. Los residentes pueden navegar por el sitio público y buscar información con el teclado y sin JavaScript. El personal puede usar el teclado para editar enlaces, subir archivos y reorganizar los módulos de una página.",
+                            "fr-CA": "Lögberg est conçu pour respecter les WCAG 2.2 de niveau AA. Les résidents peuvent parcourir le site public et y faire des recherches au clavier, sans JavaScript. Le personnel peut modifier des liens, téléverser des fichiers et déplacer des éléments à l’aide du clavier."
                           }
                         },
                         {
@@ -2067,9 +2089,9 @@
                         {
                           "kind": "text",
                           "text": {
-                            "en": "Sovereignty is free.",
-                            "es": "Sovereignty es gratuito.",
-                            "fr-CA": "Sovereignty est gratuit."
+                            "en": "Lögberg is free.",
+                            "es": "Lögberg es gratuito.",
+                            "fr-CA": "Lögberg est gratuit."
                           }
                         },
                         {
@@ -2112,9 +2134,9 @@
                     {
                       "kind": "paragraph",
                       "text": {
-                        "en": "You can run Sovereignty yourself or hire Goblin Reactor to help move, host, or maintain your site.",
-                        "es": "Puede administrar Sovereignty por su cuenta o contratar a Goblin Reactor para migrar, alojar o mantener el sitio.",
-                        "fr-CA": "Vous pouvez exploiter Sovereignty vous-même ou faire appel à Goblin Reactor pour la migration, l’hébergement ou la maintenance de votre site."
+                        "en": "You can run Lögberg yourself or hire Goblin Reactor to help move, host, or maintain your site.",
+                        "es": "Puede administrar Lögberg por su cuenta o contratar a Goblin Reactor para migrar, alojar o mantener el sitio.",
+                        "fr-CA": "Vous pouvez exploiter Lögberg vous-même ou faire appel à Goblin Reactor pour la migration, l’hébergement ou la maintenance de votre site."
                       }
                     },
                     {
@@ -2200,9 +2222,9 @@
                             "visually-hidden"
                           ],
                           "text": {
-                            "en": "Sovereignty service rates",
-                            "es": "Tarifas de los servicios de Sovereignty",
-                            "fr-CA": "Tarifs des services de Sovereignty"
+                            "en": "Lögberg service rates",
+                            "es": "Tarifas de los servicios de Lögberg",
+                            "fr-CA": "Tarifs des services de Lögberg"
                           }
                         },
                         {
@@ -2748,9 +2770,9 @@
                         {
                           "kind": "paragraph",
                           "text": {
-                            "en": "Our optional managed operations service provides recurring revenue for maintaining customer installations and supporting the continued development of Sovereignty. Municipalities that purchase our services help fund improvements available to every municipality, including those that operate independently.",
-                            "es": "Nuestro servicio opcional de gestión técnica genera ingresos recurrentes para mantener las instalaciones de nuestros clientes y seguir desarrollando Sovereignty. Los municipios que contratan nuestros servicios ayudan a financiar mejoras disponibles para todos los municipios, incluidos los que administran sus sitios de forma independiente.",
-                            "fr-CA": "Notre service facultatif de gestion technique procure des revenus récurrents qui servent à entretenir les installations de nos clients et à poursuivre le développement de Sovereignty. Les municipalités qui achètent nos services contribuent à financer des améliorations accessibles à toutes, y compris celles qui exploitent leur site de façon autonome."
+                            "en": "Our optional managed operations service provides recurring revenue for maintaining customer installations and supporting the continued development of Lögberg. Municipalities that purchase our services help fund improvements available to every municipality, including those that operate independently.",
+                            "es": "Nuestro servicio opcional de gestión técnica genera ingresos recurrentes para mantener las instalaciones de nuestros clientes y seguir desarrollando Lögberg. Los municipios que contratan nuestros servicios ayudan a financiar mejoras disponibles para todos los municipios, incluidos los que administran sus sitios de forma independiente.",
+                            "fr-CA": "Notre service facultatif de gestion technique procure des revenus récurrents qui servent à entretenir les installations de nos clients et à poursuivre le développement de Lögberg. Les municipalités qui achètent nos services contribuent à financer des améliorations accessibles à toutes, y compris celles qui exploitent leur site de façon autonome."
                           }
                         },
                         {
@@ -3123,9 +3145,9 @@
                       "anchor": "managed-operations",
                       "focus": true,
                       "text": {
-                        "en": "Municipalities can operate Sovereignty themselves, hire another service provider, or ask Goblin Reactor to take responsibility for routine technical operations.",
-                        "es": "Los municipios pueden administrar Sovereignty por su cuenta, contratar a otro proveedor o encargar a Goblin Reactor las tareas técnicas habituales.",
-                        "fr-CA": "Les municipalités peuvent exploiter Sovereignty elles-mêmes, retenir les services d’un autre fournisseur ou confier les tâches techniques courantes à Goblin Reactor."
+                        "en": "Municipalities can operate Lögberg themselves, hire another service provider, or ask Goblin Reactor to take responsibility for routine technical operations.",
+                        "es": "Los municipios pueden administrar Lögberg por su cuenta, contratar a otro proveedor o encargar a Goblin Reactor las tareas técnicas habituales.",
+                        "fr-CA": "Les municipalités peuvent exploiter Lögberg elles-mêmes, retenir les services d’un autre fournisseur ou confier les tâches techniques courantes à Goblin Reactor."
                       }
                     },
                     {
@@ -3174,9 +3196,9 @@
                         {
                           "kind": "item",
                           "text": {
-                            "en": "Sovereignty software upgrade deployment",
-                            "es": "Instalación de actualizaciones de Sovereignty",
-                            "fr-CA": "Installation des mises à niveau de Sovereignty"
+                            "en": "Lögberg software upgrade deployment",
+                            "es": "Instalación de actualizaciones de Lögberg",
+                            "fr-CA": "Installation des mises à niveau de Lögberg"
                           }
                         },
                         {
@@ -3646,9 +3668,9 @@
                         {
                           "kind": "italic",
                           "text": {
-                            "en": "Your sovereignty.",
-                            "es": "Su soberanía.",
-                            "fr-CA": "Votre souveraineté."
+                            "en": "Your independence.",
+                            "es": "Su independencia.",
+                            "fr-CA": "Votre indépendance."
                           }
                         }
                       ]
@@ -3693,17 +3715,17 @@
                         {
                           "kind": "paragraph",
                           "text": {
-                            "en": "Your municipality can continue operating Sovereignty. The software is open source, the data belongs to your municipality, and the platform can run on infrastructure under your control.",
-                            "es": "Su municipio puede seguir utilizando Sovereignty. El software es de código abierto, los datos pertenecen a su municipio y la plataforma puede funcionar en infraestructura bajo su control.",
-                            "fr-CA": "Votre municipalité peut continuer à exploiter Sovereignty. Le logiciel est libre, les données appartiennent à votre municipalité et la plateforme peut fonctionner sur une infrastructure que vous contrôlez."
+                            "en": "Your municipality can continue operating Lögberg. The software is open source, the data belongs to your municipality, and the platform can run on infrastructure under your control.",
+                            "es": "Su municipio puede seguir utilizando Lögberg. El software es de código abierto, los datos pertenecen a su municipio y la plataforma puede funcionar en infraestructura bajo su control.",
+                            "fr-CA": "Votre municipalité peut continuer à exploiter Lögberg. Le logiciel est libre, les données appartiennent à votre municipalité et la plateforme peut fonctionner sur une infrastructure que vous contrôlez."
                           }
                         },
                         {
                           "kind": "paragraph",
                           "text": {
-                            "en": "You can maintain the software internally, engage another service provider, or migrate to another platform. Continued use of Sovereignty does not depend on a commercial software subscription or the continued existence of Goblin Reactor.",
-                            "es": "Puede mantener el software con su propio personal, contratar a otro proveedor o migrar a otra plataforma. Seguir usando Sovereignty no depende de una suscripción comercial de software ni de que Goblin Reactor siga en actividad.",
-                            "fr-CA": "Vous pouvez assurer la maintenance du logiciel à l’interne, faire appel à un autre fournisseur ou migrer vers une autre plateforme. Vous pouvez continuer à utiliser Sovereignty sans abonnement commercial, même si Goblin Reactor cesse ses activités."
+                            "en": "You can maintain the software internally, engage another service provider, or migrate to another platform. Continued use of Lögberg does not depend on a commercial software subscription or the continued existence of Goblin Reactor.",
+                            "es": "Puede mantener el software con su propio personal, contratar a otro proveedor o migrar a otra plataforma. Seguir usando Lögberg no depende de una suscripción comercial de software ni de que Goblin Reactor siga en actividad.",
+                            "fr-CA": "Vous pouvez assurer la maintenance du logiciel à l’interne, faire appel à un autre fournisseur ou migrer vers une autre plateforme. Vous pouvez continuer à utiliser Lögberg sans abonnement commercial, même si Goblin Reactor cesse ses activités."
                           }
                         }
                       ]
@@ -3751,9 +3773,9 @@
                         {
                           "kind": "paragraph",
                           "text": {
-                            "en": "Even if your town lacks technical expertise, modern AI coding assistants can help you operate, troubleshoot and modify Sovereignty. With access to the source code, documentation and your server, an AI assistant can perform many of the same tasks we do. You can choose which AI service to use, just as you can choose which engineer to hire.",
-                            "es": "Aunque su municipio no cuente con personal técnico, los asistentes de programación con IA pueden ayudarle a mantener Sovereignty en funcionamiento, resolver problemas y modificar el software. Con acceso al código fuente, a la documentación y a su servidor, un asistente de IA puede realizar muchas de las tareas que hacemos nosotros. Usted puede elegir qué servicio de IA usar, igual que puede elegir a qué ingeniero contratar.",
-                            "fr-CA": "Même si votre municipalité ne dispose pas de l’expertise technique nécessaire, les assistants de programmation basés sur l’IA peuvent vous aider à exploiter, à dépanner et à modifier Sovereignty. Avec accès au code source, à la documentation et à votre serveur, un assistant d’IA peut accomplir bon nombre des tâches que nous effectuons. Vous pouvez choisir quel service d’IA utiliser, tout comme vous pouvez choisir quel ingénieur embaucher."
+                            "en": "Even if your town lacks technical expertise, modern AI coding assistants can help you operate, troubleshoot and modify Lögberg. With access to the source code, documentation and your server, an AI assistant can perform many of the same tasks we do. You can choose which AI service to use, just as you can choose which engineer to hire.",
+                            "es": "Aunque su municipio no cuente con personal técnico, los asistentes de programación con IA pueden ayudarle a mantener Lögberg en funcionamiento, resolver problemas y modificar el software. Con acceso al código fuente, a la documentación y a su servidor, un asistente de IA puede realizar muchas de las tareas que hacemos nosotros. Usted puede elegir qué servicio de IA usar, igual que puede elegir a qué ingeniero contratar.",
+                            "fr-CA": "Même si votre municipalité ne dispose pas de l’expertise technique nécessaire, les assistants de programmation basés sur l’IA peuvent vous aider à exploiter, à dépanner et à modifier Lögberg. Avec accès au code source, à la documentation et à votre serveur, un assistant d’IA peut accomplir bon nombre des tâches que nous effectuons. Vous pouvez choisir quel service d’IA utiliser, tout comme vous pouvez choisir quel ingénieur embaucher."
                           }
                         },
                         {
@@ -3813,7 +3835,7 @@
                   "children": [
                     {
                       "kind": "link",
-                      "target": "https://github.com/adamdeprince/sovereignty",
+                      "target": "https://github.com/adamdeprince/logberg",
                       "text": {
                         "en": "View the source code on GitHub.",
                         "es": "Ver el código fuente en GitHub.",
@@ -3831,9 +3853,9 @@
     {
       "slug": "accessibility",
       "title": {
-        "en": "Accessibility | Sovereignty",
-        "es": "Accesibilidad | Sovereignty",
-        "fr-CA": "Accessibilité | Sovereignty"
+        "en": "Accessibility | Lögberg",
+        "es": "Accesibilidad | Lögberg",
+        "fr-CA": "Accessibilité | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -3843,9 +3865,9 @@
         },
         "template": "article",
         "description": {
-          "en": "Sovereignty is designed to meet WCAG 2.2 Level AA. Residents can read town updates, find records, and navigate the public site using a keyboard, a screen reader, or an older computer.",
-          "es": "Sovereignty se diseñó para cumplir con el nivel AA de las WCAG 2.2. Los residentes pueden leer avisos, buscar registros y navegar por el sitio público con un teclado, un lector de pantalla o una computadora antigua.",
-          "fr-CA": "Sovereignty est conçu pour respecter les WCAG 2.2 de niveau AA. Les résidents peuvent lire les nouvelles de la municipalité, trouver des documents et parcourir le site public avec un clavier, un lecteur d’écran ou un vieil ordinateur."
+          "en": "Lögberg is designed to meet WCAG 2.2 Level AA. Residents can read town updates, find records, and navigate the public site using a keyboard, a screen reader, or an older computer.",
+          "es": "Lögberg se diseñó para cumplir con el nivel AA de las WCAG 2.2. Los residentes pueden leer avisos, buscar registros y navegar por el sitio público con un teclado, un lector de pantalla o una computadora antigua.",
+          "fr-CA": "Lögberg est conçu pour respecter les WCAG 2.2 de niveau AA. Les résidents peuvent lire les nouvelles de la municipalité, trouver des documents et parcourir le site public avec un clavier, un lecteur d’écran ou un vieil ordinateur."
         }
       },
       "blocks": [
@@ -3880,9 +3902,9 @@
                 "feature-lead"
               ],
               "text": {
-                "en": "Sovereignty is designed to meet WCAG 2.2 Level AA. Residents can read town updates, find records, and navigate the public site using a keyboard, a screen reader, or an older computer.",
-                "es": "Sovereignty se diseñó para cumplir con el nivel AA de las WCAG 2.2. Los residentes pueden leer avisos, buscar registros y navegar por el sitio público con un teclado, un lector de pantalla o una computadora antigua.",
-                "fr-CA": "Sovereignty est conçu pour respecter les WCAG 2.2 de niveau AA. Les résidents peuvent lire les nouvelles de la municipalité, trouver des documents et parcourir le site public avec un clavier, un lecteur d’écran ou un vieil ordinateur."
+                "en": "Lögberg is designed to meet WCAG 2.2 Level AA. Residents can read town updates, find records, and navigate the public site using a keyboard, a screen reader, or an older computer.",
+                "es": "Lögberg se diseñó para cumplir con el nivel AA de las WCAG 2.2. Los residentes pueden leer avisos, buscar registros y navegar por el sitio público con un teclado, un lector de pantalla o una computadora antigua.",
+                "fr-CA": "Lögberg est conçu pour respecter les WCAG 2.2 de niveau AA. Les résidents peuvent lire les nouvelles de la municipalité, trouver des documents et parcourir le site public avec un clavier, un lecteur d’écran ou un vieil ordinateur."
               }
             },
             {
@@ -4005,9 +4027,9 @@
     {
       "slug": "admin-encryption",
       "title": {
-        "en": "Post-quantum encryption for admin access | Sovereignty",
-        "es": "Cifrado poscuántico para el acceso administrativo | Sovereignty",
-        "fr-CA": "Chiffrement postquantique du site d’administration | Sovereignty"
+        "en": "Post-quantum encryption for admin access | Lögberg",
+        "es": "Cifrado poscuántico para el acceso administrativo | Lögberg",
+        "fr-CA": "Chiffrement postquantique du site d’administration | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -4180,9 +4202,9 @@
     {
       "slug": "ai-maintenance",
       "title": {
-        "en": "Site maintenance with AI agents | Sovereignty",
-        "es": "Mantenimiento con agentes de IA | Sovereignty",
-        "fr-CA": "Mise à jour du site par des agents d’IA | Sovereignty"
+        "en": "Site maintenance with AI agents | Lögberg",
+        "es": "Mantenimiento con agentes de IA | Lögberg",
+        "fr-CA": "Mise à jour du site par des agents d’IA | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -4340,9 +4362,9 @@
     {
       "slug": "alerts-and-calendars",
       "title": {
-        "en": "Open standards for alerts and calendars | Sovereignty",
-        "es": "Estándares abiertos para alertas y calendarios | Sovereignty",
-        "fr-CA": "Normes ouvertes pour les alertes et les calendriers | Sovereignty"
+        "en": "Open standards for alerts and calendars | Lögberg",
+        "es": "Estándares abiertos para alertas y calendarios | Lögberg",
+        "fr-CA": "Normes ouvertes pour les alertes et les calendriers | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -4643,9 +4665,9 @@
     {
       "slug": "editorial-provenance",
       "title": {
-        "en": "Editorial workflow and revision history | Sovereignty",
-        "es": "Flujo de trabajo editorial e historial de revisiones | Sovereignty",
-        "fr-CA": "Processus de publication et historique des révisions | Sovereignty"
+        "en": "Editorial workflow and revision history | Lögberg",
+        "es": "Flujo de trabajo editorial e historial de revisiones | Lögberg",
+        "fr-CA": "Processus de publication et historique des révisions | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -4655,9 +4677,9 @@
         },
         "template": "article",
         "description": {
-          "en": "Sovereignty gives a town a record of how an edit moved from draft to publication. Staff can review related changes together, and residents can see the town’s published history.",
-          "es": "Sovereignty permite al municipio seguir una modificación desde el borrador hasta su publicación. El personal puede revisar juntos los cambios relacionados, y los residentes pueden consultar el historial público.",
-          "fr-CA": "Sovereignty conserve la trace des modifications, du brouillon à la publication."
+          "en": "Lögberg gives a town a record of how an edit moved from draft to publication. Staff can review related changes together, and residents can see the town’s published history.",
+          "es": "Lögberg permite al municipio seguir una modificación desde el borrador hasta su publicación. El personal puede revisar juntos los cambios relacionados, y los residentes pueden consultar el historial público.",
+          "fr-CA": "Lögberg conserve la trace des modifications, du brouillon à la publication."
         }
       },
       "blocks": [
@@ -4692,9 +4714,9 @@
                 "feature-lead"
               ],
               "text": {
-                "en": "Sovereignty gives a town a record of how an edit moved from draft to publication. Staff can review related changes together, and residents can see the town’s published history.",
-                "es": "Sovereignty permite al municipio seguir una modificación desde el borrador hasta su publicación. El personal puede revisar juntos los cambios relacionados, y los residentes pueden consultar el historial público.",
-                "fr-CA": "Sovereignty conserve la trace des modifications, du brouillon à la publication. Le personnel peut réviser ensemble les changements connexes et les résidents peuvent consulter l’historique des publications municipales."
+                "en": "Lögberg gives a town a record of how an edit moved from draft to publication. Staff can review related changes together, and residents can see the town’s published history.",
+                "es": "Lögberg permite al municipio seguir una modificación desde el borrador hasta su publicación. El personal puede revisar juntos los cambios relacionados, y los residentes pueden consultar el historial público.",
+                "fr-CA": "Lögberg conserve la trace des modifications, du brouillon à la publication. Le personnel peut réviser ensemble les changements connexes et les résidents peuvent consulter l’historique des publications municipales."
               }
             },
             {
@@ -4803,9 +4825,9 @@
     {
       "slug": "independent-audit",
       "title": {
-        "en": "Independently verifiable audit trails | Sovereignty",
-        "es": "Registro de auditoría con verificación independiente | Sovereignty",
-        "fr-CA": "Pistes d’audit vérifiables de façon indépendante | Sovereignty"
+        "en": "Independently verifiable audit trails | Lögberg",
+        "es": "Registro de auditoría con verificación independiente | Lögberg",
+        "fr-CA": "Pistes d’audit vérifiables de façon indépendante | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -4868,9 +4890,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "When the town turns on digital signatures, Sovereignty links each new publication to the previous one and signs a record of the history up to that point. A signed document can include the information readers need to check that the file matches the original.",
-                "es": "Cuando el municipio activa las firmas digitales, Sovereignty vincula cada publicación con la anterior y firma un registro del historial hasta ese momento. Un documento firmado puede incluir los datos necesarios para comprobar que el archivo coincide con el original.",
-                "fr-CA": "Lorsque la municipalité active les signatures numériques, Sovereignty relie chaque publication à la précédente et signe un relevé de l’historique à ce jour. Un document signé peut contenir les renseignements nécessaires pour vérifier que le fichier correspond à l’original."
+                "en": "When the town turns on digital signatures, Lögberg links each new publication to the previous one and signs a record of the history up to that point. A signed document can include the information readers need to check that the file matches the original.",
+                "es": "Cuando el municipio activa las firmas digitales, Lögberg vincula cada publicación con la anterior y firma un registro del historial hasta ese momento. Un documento firmado puede incluir los datos necesarios para comprobar que el archivo coincide con el original.",
+                "fr-CA": "Lorsque la municipalité active les signatures numériques, Lögberg relie chaque publication à la précédente et signe un relevé de l’historique à ce jour. Un document signé peut contenir les renseignements nécessaires pour vérifier que le fichier correspond à l’original."
               }
             },
             {
@@ -5008,9 +5030,9 @@
     {
       "slug": "post-quantum-two-factor",
       "title": {
-        "en": "Post-quantum two-factor devices | Sovereignty",
-        "es": "Dispositivos poscuánticos de doble factor | Sovereignty",
-        "fr-CA": "Authentification à deux facteurs avec une clé postquantique | Sovereignty"
+        "en": "Post-quantum two-factor devices | Lögberg",
+        "es": "Dispositivos poscuánticos de doble factor | Lögberg",
+        "fr-CA": "Authentification à deux facteurs avec une clé postquantique | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -5020,9 +5042,9 @@
         },
         "template": "article",
         "description": {
-          "en": "Sovereignty supports Open Fob, a physical post-quantum authenticator for staff. A password is the first factor. The registered device is the second.",
-          "es": "Sovereignty admite Open Fob, un autenticador físico poscuántico para el personal. La contraseña es el primer factor. El dispositivo registrado es el segundo.",
-          "fr-CA": "Sovereignty prend en charge Open Fob, un dispositif physique d’authentification postquantique destiné au personnel."
+          "en": "Lögberg supports Open Fob, a physical post-quantum authenticator for staff. A password is the first factor. The registered device is the second.",
+          "es": "Lögberg admite Open Fob, un autenticador físico poscuántico para el personal. La contraseña es el primer factor. El dispositivo registrado es el segundo.",
+          "fr-CA": "Lögberg prend en charge Open Fob, un dispositif physique d’authentification postquantique destiné au personnel."
         }
       },
       "blocks": [
@@ -5057,9 +5079,9 @@
                 "feature-lead"
               ],
               "text": {
-                "en": "Sovereignty supports Open Fob, a physical post-quantum authenticator for staff. A password is the first factor. The registered device is the second.",
-                "es": "Sovereignty admite Open Fob, un autenticador físico poscuántico para el personal. La contraseña es el primer factor. El dispositivo registrado es el segundo.",
-                "fr-CA": "Sovereignty prend en charge Open Fob, un dispositif physique d’authentification postquantique destiné au personnel. Le mot de passe est le premier facteur d’authentification. Le dispositif enregistré est le second."
+                "en": "Lögberg supports Open Fob, a physical post-quantum authenticator for staff. A password is the first factor. The registered device is the second.",
+                "es": "Lögberg admite Open Fob, un autenticador físico poscuántico para el personal. La contraseña es el primer factor. El dispositivo registrado es el segundo.",
+                "fr-CA": "Lögberg prend en charge Open Fob, un dispositif physique d’authentification postquantique destiné au personnel. Le mot de passe est le premier facteur d’authentification. Le dispositif enregistré est le second."
               }
             },
             {
@@ -5073,9 +5095,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "After checking the password, Sovereignty sends the device a fresh challenge. The employee confirms by pressing a button on the fob. It signs the challenge using ML-DSA-87, and the town’s server checks the signature against the device’s registered public key. The private signing key stays on the device.",
-                "es": "Tras comprobar la contraseña, Sovereignty envía al dispositivo un reto nuevo. El empleado confirma la operación al pulsar un botón del autenticador. El dispositivo firma el reto con ML-DSA-87 y el servidor municipal verifica la firma con la clave pública registrada. La clave privada de firma permanece en el dispositivo.",
-                "fr-CA": "Après avoir vérifié le mot de passe, Sovereignty envoie un nouveau défi au dispositif. L’employé confirme la demande en appuyant sur un bouton de la clé. Le dispositif signe le défi avec ML-DSA-87 et le serveur municipal vérifie la signature à l’aide de la clé publique enregistrée. La clé privée de signature reste dans le dispositif."
+                "en": "After checking the password, Lögberg sends the device a fresh challenge. The employee confirms by pressing a button on the fob. It signs the challenge using ML-DSA-87, and the town’s server checks the signature against the device’s registered public key. The private signing key stays on the device.",
+                "es": "Tras comprobar la contraseña, Lögberg envía al dispositivo un reto nuevo. El empleado confirma la operación al pulsar un botón del autenticador. El dispositivo firma el reto con ML-DSA-87 y el servidor municipal verifica la firma con la clave pública registrada. La clave privada de firma permanece en el dispositivo.",
+                "fr-CA": "Après avoir vérifié le mot de passe, Lögberg envoie un nouveau défi au dispositif. L’employé confirme la demande en appuyant sur un bouton de la clé. Le dispositif signe le défi avec ML-DSA-87 et le serveur municipal vérifie la signature à l’aide de la clé publique enregistrée. La clé privée de signature reste dans le dispositif."
               }
             },
             {
@@ -5206,9 +5228,9 @@
     {
       "slug": "public-records",
       "title": {
-        "en": "Public records search and downloads | Sovereignty",
-        "es": "Búsqueda y descarga de registros públicos | Sovereignty",
-        "fr-CA": "Recherche et téléchargement de documents publics | Sovereignty"
+        "en": "Public records search and downloads | Lögberg",
+        "es": "Búsqueda y descarga de registros públicos | Lögberg",
+        "fr-CA": "Recherche et téléchargement de documents publics | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -5218,8 +5240,8 @@
         },
         "template": "article",
         "description": {
-          "en": "The best public records request is the one a citizen never needs to file. Sovereignty makes published records searchable, linkable, and downloadable directly from the town website.",
-          "es": "La mejor solicitud de acceso a registros públicos es la que nadie necesita presentar. Sovereignty permite buscar los registros publicados, enlazarlos y descargarlos directamente desde el sitio municipal.",
+          "en": "The best public records request is the one a citizen never needs to file. Lögberg makes published records searchable, linkable, and downloadable directly from the town website.",
+          "es": "La mejor solicitud de acceso a registros públicos es la que nadie necesita presentar. Lögberg permite buscar los registros publicados, enlazarlos y descargarlos directamente desde el sitio municipal.",
           "fr-CA": "La meilleure demande d’accès aux documents publics est celle qu’on n’a jamais besoin de présenter."
         }
       },
@@ -5255,9 +5277,9 @@
                 "feature-lead"
               ],
               "text": {
-                "en": "The best public records request is the one a citizen never needs to file. Sovereignty makes published records searchable, linkable, and downloadable directly from the town website.",
-                "es": "La mejor solicitud de acceso a registros públicos es la que nadie necesita presentar. Sovereignty permite buscar los registros publicados, enlazarlos y descargarlos directamente desde el sitio municipal.",
-                "fr-CA": "La meilleure demande d’accès aux documents publics est celle qu’on n’a jamais besoin de présenter. Sovereignty permet de trouver les documents publiés sur le site municipal, de partager leurs liens et de télécharger les originaux."
+                "en": "The best public records request is the one a citizen never needs to file. Lögberg makes published records searchable, linkable, and downloadable directly from the town website.",
+                "es": "La mejor solicitud de acceso a registros públicos es la que nadie necesita presentar. Lögberg permite buscar los registros publicados, enlazarlos y descargarlos directamente desde el sitio municipal.",
+                "fr-CA": "La meilleure demande d’accès aux documents publics est celle qu’on n’a jamais besoin de présenter. Lögberg permet de trouver les documents publiés sur le site municipal, de partager leurs liens et de télécharger les originaux."
               }
             },
             {
@@ -5366,9 +5388,9 @@
     {
       "slug": "site-search",
       "title": {
-        "en": "Search by keyword or meaning | Sovereignty",
-        "es": "Búsqueda por palabras clave o por significado | Sovereignty",
-        "fr-CA": "Recherche par mots-clés ou par sens | Sovereignty"
+        "en": "Search by keyword or meaning | Lögberg",
+        "es": "Búsqueda por palabras clave o por significado | Lögberg",
+        "fr-CA": "Recherche par mots-clés ou par sens | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -5431,9 +5453,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "Search handles typos and matches keywords. With the search model installed, Sovereignty also ranks results by meaning. Someone looking for rules about putting up a fence may find the relevant ordinance provision even if the wording in the query differs from the town’s.",
-                "es": "El buscador tolera errores de escritura y encuentra coincidencias por palabras clave. Con el modelo de búsqueda instalado, Sovereignty también ordena los resultados por significado. Quien busque reglas para instalar una cerca puede encontrar la disposición correspondiente aunque el municipio use otros términos.",
-                "fr-CA": "Le moteur de recherche reconnaît les mots-clés et tolère les fautes de frappe. Une fois le modèle installé, Sovereignty classe aussi les résultats selon leur sens. Une personne qui veut poser une clôture peut ainsi trouver le règlement pertinent même si la municipalité emploie d’autres termes."
+                "en": "Search handles typos and matches keywords. With the search model installed, Lögberg also ranks results by meaning. Someone looking for rules about putting up a fence may find the relevant ordinance provision even if the wording in the query differs from the town’s.",
+                "es": "El buscador tolera errores de escritura y encuentra coincidencias por palabras clave. Con el modelo de búsqueda instalado, Lögberg también ordena los resultados por significado. Quien busque reglas para instalar una cerca puede encontrar la disposición correspondiente aunque el municipio use otros términos.",
+                "fr-CA": "Le moteur de recherche reconnaît les mots-clés et tolère les fautes de frappe. Une fois le modèle installé, Lögberg classe aussi les résultats selon leur sens. Une personne qui veut poser une clôture peut ainsi trouver le règlement pertinent même si la municipalité emploie d’autres termes."
               }
             },
             {
@@ -5526,9 +5548,9 @@
     {
       "slug": "traffic",
       "title": {
-        "en": "Site traffic | Sovereignty",
-        "es": "Tráfico del sitio | Sovereignty",
-        "fr-CA": "Fréquentation du site | Sovereignty"
+        "en": "Site traffic | Lögberg",
+        "es": "Tráfico del sitio | Lögberg",
+        "fr-CA": "Fréquentation du site | Lögberg"
       },
       "presentation": {
         "template": "article",
@@ -5551,9 +5573,9 @@
           ],
           "target": "source:home#traffic-link",
           "text": {
-            "en": "Back to Sovereignty",
-            "es": "Volver a Sovereignty",
-            "fr-CA": "Retour à Sovereignty"
+            "en": "Back to Lögberg",
+            "es": "Volver a Lögberg",
+            "fr-CA": "Retour à Lögberg"
           }
         }
       ]
@@ -5561,9 +5583,9 @@
     {
       "slug": "implementation",
       "title": {
-        "en": "What does $6,666 buy? | Sovereignty",
-        "es": "¿Qué incluye el precio de $6,666? | Sovereignty",
-        "fr-CA": "Qu’obtenez-vous pour $6,666? | Sovereignty"
+        "en": "What does $6,666 buy? | Lögberg",
+        "es": "¿Qué incluye el precio de $6,666? | Lögberg",
+        "fr-CA": "Qu’obtenez-vous pour $6,666? | Lögberg"
       },
       "presentation": {
         "paths": {
@@ -5573,9 +5595,9 @@
         },
         "template": "article",
         "description": {
-          "en": "We migrate your existing public website, configure Sovereignty for your municipality, train your staff, deploy your new website and provide the documentation and access necessary to operate it independently.",
-          "es": "Migramos su sitio web público actual, configuramos Sovereignty para su municipio, capacitamos al personal, ponemos en marcha el nuevo sitio y le entregamos la documentación y los accesos necesarios para gestionarlo de forma autónoma.",
-          "fr-CA": "Nous transférons votre site Web public actuel, configurons Sovereignty pour votre municipalité, formons votre personnel, mettons le nouveau site en ligne et vous donnons la documentation et les accès nécessaires pour l’exploiter de façon autonome."
+          "en": "We migrate your existing public website, configure Lögberg for your municipality, train your staff, deploy your new website and provide the documentation and access necessary to operate it independently.",
+          "es": "Migramos su sitio web público actual, configuramos Lögberg para su municipio, capacitamos al personal, ponemos en marcha el nuevo sitio y le entregamos la documentación y los accesos necesarios para gestionarlo de forma autónoma.",
+          "fr-CA": "Nous transférons votre site Web public actuel, configurons Lögberg pour votre municipalité, formons votre personnel, mettons le nouveau site en ligne et vous donnons la documentation et les accès nécessaires pour l’exploiter de façon autonome."
         }
       },
       "blocks": [
@@ -5618,9 +5640,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "We migrate your existing public website, configure Sovereignty for your municipality, train your staff, deploy your new website and provide the documentation and access necessary to operate it independently.",
-                "es": "Migramos su sitio web público actual, configuramos Sovereignty para su municipio, capacitamos al personal, ponemos en marcha el nuevo sitio y le entregamos la documentación y los accesos necesarios para gestionarlo de forma autónoma.",
-                "fr-CA": "Nous transférons votre site Web public actuel, configurons Sovereignty pour votre municipalité, formons votre personnel, mettons le nouveau site en ligne et vous donnons la documentation et les accès nécessaires pour l’exploiter de façon autonome."
+                "en": "We migrate your existing public website, configure Lögberg for your municipality, train your staff, deploy your new website and provide the documentation and access necessary to operate it independently.",
+                "es": "Migramos su sitio web público actual, configuramos Lögberg para su municipio, capacitamos al personal, ponemos en marcha el nuevo sitio y le entregamos la documentación y los accesos necesarios para gestionarlo de forma autónoma.",
+                "fr-CA": "Nous transférons votre site Web public actuel, configurons Lögberg pour votre municipalité, formons votre personnel, mettons le nouveau site en ligne et vous donnons la documentation et les accès nécessaires pour l’exploiter de façon autonome."
               }
             },
             {
@@ -5963,9 +5985,9 @@
             {
               "kind": "paragraph",
               "text": {
-                "en": "You may operate Sovereignty independently, engage another service provider or purchase additional services from Goblin Reactor.",
-                "es": "Puede gestionar Sovereignty por su cuenta, contratar a otro proveedor o comprar servicios adicionales a Goblin Reactor.",
-                "fr-CA": "Vous pouvez exploiter Sovereignty vous-même, faire appel à un autre fournisseur ou acheter des services supplémentaires de Goblin Reactor."
+                "en": "You may operate Lögberg independently, engage another service provider or purchase additional services from Goblin Reactor.",
+                "es": "Puede gestionar Lögberg por su cuenta, contratar a otro proveedor o comprar servicios adicionales a Goblin Reactor.",
+                "fr-CA": "Vous pouvez exploiter Lögberg vous-même, faire appel à un autre fournisseur ou acheter des services supplémentaires de Goblin Reactor."
               }
             },
             {
@@ -5991,9 +6013,9 @@
     {
       "slug": "documentation",
       "title": {
-        "en": "Documentation | Sovereignty",
-        "es": "Documentación | Sovereignty",
-        "fr-CA": "Documentation | Sovereignty"
+        "en": "Documentation | Lögberg",
+        "es": "Documentación | Lögberg",
+        "fr-CA": "Documentation | Lögberg"
       },
       "presentation": {
         "template": "article",
@@ -6016,9 +6038,9 @@
           ],
           "target": "source:home",
           "text": {
-            "en": "Back to Sovereignty",
-            "es": "Volver a Sovereignty",
-            "fr-CA": "Retour à Sovereignty"
+            "en": "Back to Lögberg",
+            "es": "Volver a Lögberg",
+            "fr-CA": "Retour à Lögberg"
           }
         },
         {

@@ -208,7 +208,7 @@ fn update_zips(
 }
 
 pub async fn run(store: Store, client: Client, origin: Arc<str>) {
-    let agent = format!("Sovereignty/{} ({origin})", env!("CARGO_PKG_VERSION"));
+    let agent = format!("Logberg/{} ({origin})", env!("CARGO_PKG_VERSION"));
     // Notice newly published widgets quickly. Per-ZIP admission remains durable.
     let mut tick = tokio::time::interval(Duration::from_secs(15));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

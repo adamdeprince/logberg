@@ -15,8 +15,12 @@ const CONTENT_BACKGROUND: &str = "var(--content-background,#fff)";
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct DesignLanguage {
     pub palette: Vec<ColorPair>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub sovereignty: bool,
+    #[serde(
+        default,
+        alias = "sovereignty",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub logberg: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub theme_colors: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

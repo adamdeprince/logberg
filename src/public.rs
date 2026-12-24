@@ -559,7 +559,7 @@ fn framed_template(
                 String::new()
             };
             format!(
-                r#"<footer class="public-foot stack"><div class="row"><a href="{}">{}</a> <a href="{}">{}</a> <a href="{}">{}</a></div><div class="row">{copyright}<a href="https://sovereignty.goblinreactor.com/">{}</a></div></footer>"#,
+                r#"<footer class="public-foot stack"><div class="row"><a href="{}">{}</a> <a href="{}">{}</a> <a href="{}">{}</a></div><div class="row">{copyright}<a href="https://logberg.goblinreactor.com/">{}</a></div></footer>"#,
                 local_url("/exports", lang),
                 tr(lang, "Public downloads"),
                 local_url("/trust", lang),
@@ -568,7 +568,7 @@ fn framed_template(
                 tr(lang, "Notifications and feeds"),
                 tr(
                     lang,
-                    "Built to be free on the open-source Sovereignty platform."
+                    "Built to be free on the open-source Lögberg platform."
                 )
             )
         } else {
@@ -604,7 +604,7 @@ fn framed_template(
     let mut footer = footer;
     let theme = &site.settings.design_language;
     let top = if frame.is_some() { r#" id="top""# } else { "" };
-    let marketed = theme.sovereignty && frame.is_some();
+    let marketed = theme.logberg && frame.is_some();
     let ordinary = frame.as_ref().is_none_or(|f| {
         f.utility
             || f.page
@@ -617,7 +617,7 @@ fn framed_template(
         head.push_str(r#"<link rel="stylesheet" href="/assets/site.css">"#);
     }
     if marketed {
-        head.push_str(r#"<link rel="stylesheet" href="/assets/sovereignty.css">"#);
+        head.push_str(r#"<link rel="stylesheet" href="/assets/logberg.css">"#);
         let paper = theme
             .theme_colors
             .get("paper")
@@ -632,7 +632,7 @@ fn framed_template(
             .iter()
             .map(|(key, value)| format!("--{key}:{value};"))
             .collect::<String>();
-        colors = format!(r#" data-sovereignty style="{}""#, esc(&vars));
+        colors = format!(r#" data-logberg style="{}""#, esc(&vars));
         main_class = "wrap section";
     }
     if let Some(frame) = frame {
@@ -992,9 +992,9 @@ pub fn tr<'a>(lang: &str, value: &'a str) -> &'a str {
         "Languages" => ["Idiomas", "Langues"],
         "Search" => ["Buscar", "Rechercher"],
         "Public downloads" => ["Descargas públicas", "Téléchargements publics"],
-        "Built to be free on the open-source Sovereignty platform." => [
-            "Creado para ser libre en la plataforma de código abierto Sovereignty.",
-            "Conçu pour être libre sur la plateforme open source Sovereignty.",
+        "Built to be free on the open-source Lögberg platform." => [
+            "Creado para ser libre en la plataforma de código abierto Lögberg.",
+            "Conçu pour être libre sur la plateforme open source Lögberg.",
         ],
         "Open" => ["Abrir", "Ouvrir"],
         "Date" => ["Fecha", "Date"],
@@ -1448,7 +1448,7 @@ fn page_html(
     };
     let (title, _) = model::localized(&page.title, lang, &site.settings.default_language);
     if page.presentation.is_some()
-        || site.settings.design_language.sovereignty
+        || site.settings.design_language.logberg
         || crate::layout::nodes(page).next().is_some()
     {
         let mut frame = Frame {

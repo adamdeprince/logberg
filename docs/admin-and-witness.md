@@ -18,9 +18,9 @@ LIBSQLITE3_SYS_USE_PKG_CONFIG=1 cargo build --workspace --release --locked
 3. Launch the CMS with its normal public and staff origin and bind settings. Use the native TLS 1.3 listener for direct deployment. In nginx mode, keep the HTTP listeners private, forward WebSocket upgrades on `/audit/stream`, and honor `Cache-Control: no-store` on public content and verification requests. [HTTPS deployment](https-deployment.md)
 
 ```sh
-target/release/sovereignty audit-keygen /var/lib/muni-keys/municipal.pem
-target/release/sovereignty audit-init MUNICIPALITY_UUID
-target/release/sovereignty serve
+target/release/logberg audit-keygen /var/lib/muni-keys/municipal.pem
+target/release/logberg audit-init MUNICIPALITY_UUID
+target/release/logberg serve
 ```
 
 The [deployment examples](../deploy/) include a CMS systemd service, native and nginx TLS 1.3 configurations, and independently configurable systemd and launchd witness services. Set both public and admin origins in the CMS service environment. For a witness instance, set `WITNESS_URL`, `MUNICIPALITY_ID`, `CHAIN_ID`, and `KEY_FINGERPRINT` in its environment file.
@@ -125,7 +125,7 @@ target/release/witnessctl import offline.sqlite3 town.munaudit MUNICIPALITY_UUID
 
 ## Backup, incident response, and migration
 
-Keep regular CMS backups using `sovereignty backup` and use SQLite's backup operation for active witness databases. A raw copy of an active database without its committed WAL can be stale. Protect the private municipal key independently. Keep the original municipal identity, database, verified witness histories, canonical bytes, and deployment settings when leaving a host. Changing hosts does not require a new chain. Repoint witnesses to the new public endpoint after independently checking the destination and retaining their original pin.
+Keep regular CMS backups using `logberg backup` and use SQLite's backup operation for active witness databases. A raw copy of an active database without its committed WAL can be stale. Protect the private municipal key independently. Keep the original municipal identity, database, verified witness histories, canonical bytes, and deployment settings when leaving a host. Changing hosts does not require a new chain. Repoint witnesses to the new public endpoint after independently checking the destination and retaining their original pin.
 
 For a suspected compromise, stop writes and fence the affected deployment. Preserve the competing logs and signed checkpoints on independently controlled storage. Inspect a restored copy offline and compare it against the highest previously verified witness position before serving it. A valid but stale signed snapshot can still represent older content. The current CMS has no automatic witness-based recovery check and does not authorize replacement keys. A real key-loss or compromise recovery must use a separately authenticated municipal decision and preserve the old history. Do not initialize a replacement chain as a routine restore step.
 

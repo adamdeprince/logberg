@@ -8,7 +8,7 @@
 #include <jerror.h>
 
 #ifndef LIBJPEG_TURBO_VERSION
-#error Sovereignty requires libjpeg-turbo for scaled IDCT decoding
+#error Lögberg requires libjpeg-turbo for scaled IDCT decoding
 #endif
 
 typedef size_t (*read_bytes)(void *, unsigned char *, size_t);

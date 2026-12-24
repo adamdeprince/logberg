@@ -1,4 +1,4 @@
-//! Seed the editable Sovereignty site. Once published, the database owns
+//! Seed the editable Lögberg site. Once published, the database owns
 //! all content, translations, relationships, artwork and image variants.
 use crate::{
     demo,
@@ -20,7 +20,7 @@ struct Seed {
 
 fn seed() -> Result<Seed> {
     Ok(serde_json::from_str(include_str!(
-        "../demos/sovereignty/site.json"
+        "../demos/logberg/site.json"
     ))?)
 }
 
@@ -44,7 +44,7 @@ pub fn create(
         password,
         signer,
         "Goblin Reactor",
-        "https://sovereignty.goblinreactor.com",
+        "https://logberg.goblinreactor.com",
         publish,
     )
 }
@@ -97,7 +97,7 @@ pub(crate) fn https_transcript_links() -> BTreeMap<String, String> {
     BTreeMap::from([
         (
             "../README.md#virtual-hosts".into(),
-            "https://github.com/adamdeprince/sovereignty/blob/main/README.md#virtual-hosts".into(),
+            "https://github.com/adamdeprince/logberg/blob/main/README.md#virtual-hosts".into(),
         ),
         (
             "../deploy/muni-native-https.conf".into(),
@@ -119,8 +119,8 @@ pub(crate) fn witness_transcript_links(https_id: &str) -> BTreeMap<String, Strin
         ("https-deployment.md".into(), format!("/documents/{https_id}")),
         ("../deploy/".into(), "/assets/deploy/examples.tar".into()),
         ("traffic.md".into(), "/trust/traffic.html".into()),
-        ("../README.md#virtual-hosts".into(), "https://github.com/adamdeprince/sovereignty/blob/main/README.md#virtual-hosts".into()),
-        ("../README.md#municipal-feeds-and-notifications".into(), "https://github.com/adamdeprince/sovereignty/blob/main/README.md#municipal-feeds-and-notifications".into()),
+        ("../README.md#virtual-hosts".into(), "https://github.com/adamdeprince/logberg/blob/main/README.md#virtual-hosts".into()),
+        ("../README.md#municipal-feeds-and-notifications".into(), "https://github.com/adamdeprince/logberg/blob/main/README.md#municipal-feeds-and-notifications".into()),
     ])
 }
 
@@ -223,9 +223,9 @@ fn traffic_widget() -> Widget {
         meeting_materials: false,
         body: WidgetBody::Traffic {
             text: localized(
-                "In the 1990s, we’d have put a hit counter here and cheered every time it ticked. Today it’s a demonstration of public transparency. Residents can see how often someone opens the town budget or downloads meeting minutes. Sovereignty counts those requests, including visits from bots, without keeping IP addresses or browser details.",
-                "En los años noventa habríamos puesto aquí un contador de visitas y celebrado cada clic. Hoy mostramos la transparencia municipal en la práctica. ¿Cuántas veces se consulta el presupuesto o se descargan las actas? Sovereignty cuenta esas solicitudes, incluidas las de los robots, sin guardar direcciones IP ni datos del navegador.",
-                "Dans les années 1990, on aurait mis ici un compteur de visites et fêté chaque clic. Aujourd’hui, on montre ce que la transparence municipale donne en pratique. Combien de fois consulte-t-on le budget ou télécharge-t-on les procès-verbaux? Sovereignty compte ces requêtes, y compris celles des robots, sans conserver les adresses IP ni les renseignements sur les navigateurs.",
+                "In the 1990s, we’d have put a hit counter here and cheered every time it ticked. Today it’s a demonstration of public transparency. Residents can see how often someone opens the town budget or downloads meeting minutes. Lögberg counts those requests, including visits from bots, without keeping IP addresses or browser details.",
+                "En los años noventa habríamos puesto aquí un contador de visitas y celebrado cada clic. Hoy mostramos la transparencia municipal en la práctica. ¿Cuántas veces se consulta el presupuesto o se descargan las actas? Lögberg cuenta esas solicitudes, incluidas las de los robots, sin guardar direcciones IP ni datos del navegador.",
+                "Dans les années 1990, on aurait mis ici un compteur de visites et fêté chaque clic. Aujourd’hui, on montre ce que la transparence municipale donne en pratique. Combien de fois consulte-t-on le budget ou télécharge-t-on les procès-verbaux? Lögberg compte ces requêtes, y compris celles des robots, sans conserver les adresses IP ni les renseignements sur les navigateurs.",
             ),
             sample: true,
         },
@@ -236,17 +236,17 @@ fn publish(store: &Store, staff: &str) -> Result<()> {
     let draft = workflow::new_draft(
         store,
         staff,
-        "Publish Sovereignty in English, Spanish and Canadian French".into(),
+        "Publish Lögberg in English, Spanish and Canadian French".into(),
     )?;
     let mut settings = workflow::settings(&store.read()?)?;
-    settings.name = Text::from([("en".into(), "Sovereignty".into())]);
+    settings.name = Text::from([("en".into(), "Lögberg".into())]);
     settings.languages = vec!["en".into(), "es".into(), "fr-CA".into()];
-    settings.design_language.sovereignty = true;
+    settings.design_language.logberg = true;
     let mut assets = BTreeMap::new();
     macro_rules! artwork {
         ($($path:literal),*)=>{$(
             let mut file=tempfile::tempfile()?;
-            file.write_all(include_bytes!(concat!("../demos/sovereignty/",$path)))?;
+            file.write_all(include_bytes!(concat!("../demos/logberg/",$path)))?;
             let mime=if $path.ends_with(".png"){"image/png"}else{"image/webp"};
             assets.insert($path,store.add_asset_for_draft(staff,&mut file,None,mime,Some(&draft))?);
         )*};

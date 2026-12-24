@@ -1,4 +1,4 @@
-# Sovereignty HTTPS deployment
+# Lögberg HTTPS deployment
 
 ## Direct customer deployments
 

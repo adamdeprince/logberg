@@ -131,6 +131,24 @@ nav:not(.feature-related) { gap: .45rem clamp(1rem, 2.6vw, 2.6rem); font: 650 .9
   align-items: center;
   padding-block: clamp(2.25rem, 4vw, 4rem);
 }
+.hero #law-rock {
+  grid-column: 1 / -1;
+  margin: clamp(1.5rem, 3vw, 3rem) auto 0;
+  padding: 1.4rem 0 0;
+  border-top: 1px solid var(--gold);
+  max-width: 65ch;
+  color: var(--navy);
+  font: italic clamp(1.15rem, 1.6vw, 1.42rem)/1.45 var(--serif);
+  text-align: center;
+  text-wrap: pretty;
+  break-inside: avoid;
+}
+.hero #law-rock p + p {
+  margin-top: .55em;
+  color: var(--red);
+  font-style: normal;
+  font-weight: 700;
+}
 .hero-copy { position: relative; z-index: 1; }
 .hero .eyebrow { display: flex; align-items: center; gap: .85rem; }
 .hero .eyebrow span { white-space: nowrap; font-size: 1rem; letter-spacing: .04em; }
@@ -555,7 +573,7 @@ address a { display: inline-block; line-height: 1.85; }
   .economics-inner,.commitment-inner { break-inside: avoid; }
   .pricing .section-intro { margin-bottom: .6rem; padding-bottom: .4rem; }
   .pricing .section-intro::before, .managed::before {
-    content: "Sovereignty  ·  Goblin Reactor";
+    content: "Lögberg  ·  Goblin Reactor";
     display: block;
     margin-bottom: .5rem;
     font: 700 9pt var(--sans);
@@ -637,18 +655,18 @@ address a { display: inline-block; line-height: 1.85; }
   letter-spacing: -.025em;
   text-wrap: balance;
 }
-[data-sovereignty] {
+[data-logberg] {
   --line: var(--rule);
   --accent: var(--red);
   --accent-hover: var(--navy);
   --subtle: var(--navy);
   --wash: var(--parchment);
 }
-[data-sovereignty] .public-utility :is(h2,h3) { letter-spacing: -.02em; }
-[data-sovereignty] .public-utility h2 { font-size: clamp(1.4rem, 2.5vw, 2rem); }
-[data-sovereignty] .public-utility h3 { font-size: 1.35rem; }
-[data-sovereignty] .public-utility .history-actions { font: 650 .93rem/1.6 var(--sans); }
-[data-sovereignty] .public-utility .panel { border-radius: 0; }
+[data-logberg] .public-utility :is(h2,h3) { letter-spacing: -.02em; }
+[data-logberg] .public-utility h2 { font-size: clamp(1.4rem, 2.5vw, 2rem); }
+[data-logberg] .public-utility h3 { font-size: 1.35rem; }
+[data-logberg] .public-utility .history-actions { font: 650 .93rem/1.6 var(--sans); }
+[data-logberg] .public-utility .panel { border-radius: 0; }
 @media (max-width: 36rem) {
   #self-hosted .button { flex: 1 1 100%; text-align: center; }
 }

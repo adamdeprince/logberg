@@ -291,9 +291,9 @@
     "Acerca de Dogpelier",
     "À propos de Dogpelier"
   ],
-  "<p>Dogpelier is a fictional Vermont town built to demonstrate Sovereignty from a citizen's point of view. Its departments, records, and laws are entirely imaginary.</p><p>Try searching for <a href=\"/search?q=running+at+large\">humans running at large</a>, or view the <a href=\"/trust\">town's public change history</a>.</p>": [
-    "<p>Dogpelier es un municipio ficticio de Vermont creado para mostrar cómo se usa Sovereignty desde la perspectiva de la ciudadanía. Sus departamentos, registros y normas son imaginarios.</p><p>Busca <a href=\"/search?q=humanos+sueltos&amp;lang=es\">humanos sueltos</a> o consulta el <a href=\"/trust?lang=es\">historial público de cambios del municipio</a>.</p>",
-    "<p>Dogpelier est une ville fictive du Vermont créée pour présenter Sovereignty du point de vue des citoyens. Ses services, ses registres et ses règlements sont imaginaires.</p><p>Recherchez les <a href=\"/search?q=humains+en+libert%C3%A9&amp;lang=fr\">humains en liberté</a> ou consultez l’<a href=\"/trust?lang=fr\">historique public des modifications de la ville</a>.</p>"
+  "<p>Dogpelier is a fictional Vermont town built to demonstrate Lögberg from a citizen's point of view. Its departments, records, and laws are entirely imaginary.</p><p>Try searching for <a href=\"/search?q=running+at+large\">humans running at large</a>, or view the <a href=\"/trust\">town's public change history</a>.</p>": [
+    "<p>Dogpelier es un municipio ficticio de Vermont creado para mostrar cómo se usa Lögberg desde la perspectiva de la ciudadanía. Sus departamentos, registros y normas son imaginarios.</p><p>Busca <a href=\"/search?q=humanos+sueltos&amp;lang=es\">humanos sueltos</a> o consulta el <a href=\"/trust?lang=es\">historial público de cambios del municipio</a>.</p>",
+    "<p>Dogpelier est une ville fictive du Vermont créée pour présenter Lögberg du point de vue des citoyens. Ses services, ses registres et ses règlements sont imaginaires.</p><p>Recherchez les <a href=\"/search?q=humains+en+libert%C3%A9&amp;lang=fr\">humains en liberté</a> ou consultez l’<a href=\"/trust?lang=fr\">historique public des modifications de la ville</a>.</p>"
   ],
   "Police Department": [
     "Departamento de Policía",

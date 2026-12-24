@@ -1,4 +1,4 @@
-// Usage: node scripts/check-sovereignty.mjs http://127.0.0.1:3294
+// Usage: node scripts/check-logberg.mjs http://127.0.0.1:3294
 // Check an initialized CMS site independently of the archived static pages.
 import { checkImplementation } from "./check-implementation.mjs";
 import { checkHistory } from "./check-public-history.mjs";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strict as assert } from "node:assert";
 const origin = new URL(process.argv[2]);
-const profile = mkdtempSync(join(tmpdir(),"sovereignty-check-"));
+const profile = mkdtempSync(join(tmpdir(),"logberg-check-"));
 const chrome = spawn(process.env.CHROME || (process.platform === "darwin" ?
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome"),
   ["--headless=new","--disable-gpu","--run-all-compositor-stages-before-draw","--disable-background-networking","--no-first-run","--disable-extensions","--hide-scrollbars",
@@ -84,7 +84,7 @@ try {
   const {targetId}=await send("Target.createTarget",{url:"about:blank"});
   ({sessionId}=await send("Target.attachToTarget",{targetId,flatten:true}));
   await send("Page.enable");
-  const {pages,after}=JSON.parse(readFileSync("demos/sovereignty/site.json"));
+  const {pages,after}=JSON.parse(readFileSync("demos/logberg/site.json"));
   const traffic=pages.find(p=>p.slug==="traffic");
   const docs=pages.find(p=>p.slug==="documentation");
   const audit=pages.find(p=>p.slug==="independent-audit");
@@ -102,7 +102,7 @@ try {
       assert.equal(view.imprint,note[lang],path);
       const article=audit.presentation.paths[lang];
       assert.deepEqual(view.links,[docs.presentation.paths[lang],article,"/trust?lang="+lang,"/exports?lang="+lang],path);
-      assert(view.styles.includes(new URL("/assets/sovereignty.css",origin).href),path);
+      assert(view.styles.includes(new URL("/assets/logberg.css",origin).href),path);
       assert.equal(view.guides.length,page===docs?3:0,path);
       assert.equal(await evaluate('document.querySelectorAll(".site-header a").length > 0 && [...document.querySelectorAll(".site-header a")].some(a=>a.getAttribute("href")==='+JSON.stringify(docs.presentation.paths[lang])+')'),true,path);
       if(page===audit)assert.equal(await evaluate('document.querySelector("#documents a").getAttribute("href")'),docs.presentation.paths[lang]);
@@ -112,6 +112,10 @@ try {
         assert(view.priceWidth,path+" pricing column too narrow");
       }
       if(page.slug==="home"){
+        const story=page.blocks.find(b=>b.kind==="hero").children.find(b=>b.anchor==="law-rock");
+        assert.deepEqual(await evaluate('[...document.querySelectorAll("#law-rock p")].map(p=>p.textContent)'),
+          story.children.map(p=>p.text[lang]),path);
+        assert.equal(await evaluate('document.querySelector("h1").textContent'),"Lögberg",path);
         assert.deepEqual(view.fontOrigins,[origin.origin],path);
         if(width>832){
           assert(view.rates.adjacent,path+" traffic link detached from the records statement");

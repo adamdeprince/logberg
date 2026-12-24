@@ -1,5 +1,5 @@
 [Unit]
-Description=Sovereignty Municipal CMS
+Description=Lögberg Municipal CMS
 Wants=network-online.target
 After=network-online.target
 
@@ -14,7 +14,7 @@ Environment=MUNI_PUBLIC_BIND=127.0.0.1:3000
 Environment=MUNI_ADMIN_BIND=127.0.0.1:3001
 Environment=MUNI_SIGNING_KEY=/var/lib/muni-keys/municipal.pem
 EnvironmentFile=/etc/muni/muni.env
-ExecStart=/usr/local/bin/sovereignty serve
+ExecStart=/usr/local/bin/logberg serve
 Restart=on-failure
 RestartSec=10s
 NoNewPrivileges=yes
